@@ -60,6 +60,15 @@ function motivoPara(mundo, p, log, agora) {
   const her = mundo.herdades[p.herdade];
   const recentes = (ms) => log.filter((c) => c.em && agora - c.em < ms);
 
+  // 0. A Feira da Vila esperando UMA pessoa. É o aviso mais importante que
+  // existe: é a única coisa que o Pipo não resolve sozinho por design, e ele
+  // já fez a parte dele. Duas semanas ficou 1/2 porque ninguém soube.
+  const f = v.feira;
+  if (f && !f.concluida && !f.euPronto && f.pessoas >= f.pessoasMin - 1) {
+    return { tag: 'feira', titulo: `${p.nome}, falta só você 🎪`,
+      corpo: `A Feira da Vila fecha hoje se você ${f.texto}. Faltam ${f.meuFalta} ${f.unidade} — o Pipo já fez a parte dele. Rende ${f.premio} G pra cada um e deixa a vila em festa.` };
+  }
+
   // 1. Dinheiro na mesa: encomenda fechada esperando só o toque de entregar.
   const pronta = v.encomendas.find((e) => e.pronta);
   if (pronta) return { tag: 'encomenda', titulo: `${p.nome}, tem dinheiro parado 🪙`, corpo: `A encomenda d${pronta.cliente.startsWith('a ') ? '' : 'o '}${pronta.cliente.replace(/^a /, 'a ')} está fechada: ${pronta.moedas} G e ${pronta.xp} XP esperando você entregar.` };

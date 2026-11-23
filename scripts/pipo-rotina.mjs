@@ -11,6 +11,7 @@
 import { readFileSync, writeFileSync, appendFileSync, existsSync } from 'node:fs';
 import { abrirVila, enviar } from './vila-remota.mjs';
 import { visao } from '../src/engine/apresentador.js';
+import { vagasDe } from '../src/engine/regras.js';
 import { projetar, estaMadura } from '../src/engine/tempo.js';
 import { CULTURAS, PRODUTOS, EMOCOES, nivelDe, precoDe, FEIRA } from '../src/engine/conteudo.js';
 import { dataLocal, diasPendentes, comandoDoDia } from '../src/engine/calendario.js';
@@ -198,7 +199,7 @@ function tarefas(motor, euId, log = []) {
   if (!v.hud.picaretaEm && eu.inventario.pedra < 30) fila.push({ cmd: { tipo: 'MINERAR' }, conta: 'tirei pedra' });
   // 7b. Benfeitoria que a vila precisa: poço (metade da água) e composteira (solo).
   const temPoco = minha.construcoes.includes('agua'), temComposteira = minha.construcoes.includes('solo');
-  const vaga = minha.construcoes.length < 3;
+  const vaga = vagasDe(minha) > 0;   // a composteira nao ocupa vaga: quem conta isso e o motor
   const temMoinho = minha.construcoes.includes('moinho'), temForno = minha.construcoes.includes('forno');
   if (vaga && !temPoco && eu.inventario.madeira >= 8 && eu.inventario.moedas >= 20) fila.push({ cmd: { tipo: 'CONSTRUIR', construcao: 'poco' }, conta: 'construí um poço (gasta metade da água)' });
   else if (vaga && !temComposteira && eu.inventario.madeira >= 5 && eu.inventario.moedas >= 10) fila.push({ cmd: { tipo: 'CONSTRUIR', construcao: 'composteira' }, conta: 'construí uma composteira (devolve terra)' });
