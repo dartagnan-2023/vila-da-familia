@@ -170,6 +170,9 @@ for (;;) {
         dito[n.quem.id] = resposta;
         console.log(`  ⚡ ${n.quem.nome}: "${n.texto}"\n     → ${resposta}`);
         if (!seco) await enviar(vila, motor, { tipo: 'RECADO', texto: resposta, para: n.quem.id, por: eu.id, data: new Date().toISOString().slice(0, 10) });
+      } else if (n.sentimento && !n.texto && EMOCOES[n.sentimento.emocao]?.cor !== 'ruim') {
+        // Carinha sem texto e sem irritação: fica no painel, não acorda gente.
+        console.log(`  · ${n.quem.nome} reagiu ${EMOCOES[n.sentimento.emocao]?.icone ?? ''} (sem texto — não subi)`);
       } else {
         subir.push(n);
       }
@@ -187,9 +190,22 @@ for (;;) {
       // está rodando a ponte acordar e responder de verdade.
       const primeiro = subir.find((n) => n.praMim);
       if (primeiro && !seco) {
-        await enviar(vila, motor, { tipo: 'RECADO', por: eu.id, para: primeiro.quem.id, data: new Date().toISOString().slice(0, 10),
-          texto: 'Essa aí eu não resolvo sozinho — já anotei e levei pro pessoal que mexe no jogo. Volto já com resposta.' });
+        // Varia, e diz O QUE levou: carimbo igual duas vezes parece robô — e é
+        // exatamente a reclamação que ele acabou de fazer, noutro lugar.
+        const assunto = primeiro.texto.split(/[.!?\n]/)[0].trim().slice(0, 60);
+        const jeitos = [
+          `Essa eu não resolvo sozinho. Anotei "${assunto}" e levei pro pessoal — volto com resposta.`,
+          `Peguei: "${assunto}". Tá na mão de quem mexe no jogo, já te falo.`,
+          `Isso aí é pra cima do meu nível. Levei "${assunto}" adiante, aguenta aí que eu volto.`,
+        ];
+        // Gira até sair diferente do último aviso — senão vira carimbo, que é
+        // exatamente a reclamação que ele fez.
+        let aviso = jeitos[0];
+        for (const j of jeitos) { if (j !== dito[primeiro.quem.id]) { aviso = j; break; } }
+        dito[primeiro.quem.id] = aviso;
+        await enviar(vila, motor, { tipo: 'RECADO', por: eu.id, para: primeiro.quem.id, data: new Date().toISOString().slice(0, 10), texto: aviso });
       }
+      gravaDito(dito);
       console.log('\nResponda como o Pipo:');
       console.log(`  npm run pipo:falar -- ${chave} recado "frase" --para <primeiro nome>`);
       process.exit(0);
