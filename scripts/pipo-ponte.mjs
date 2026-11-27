@@ -132,7 +132,11 @@ for (;;) {
     if (l.tipo === 'RECADO') {
       const texto = l.texto.replace(/^[^:]+: "/, '').replace(/"$/, '');
       const praMim = l.ref?.para === eu.id;
-      if (praMim || /\bpipo\b/i.test(texto) || !l.ref?.para) novos.push({ l, quem, texto, praMim });
+      const citado = /\bpipo\b/i.test(texto);
+      // Recado no mural nao e dirigido ao Pipo: so sobe se citar ele ou se
+      // tiver cara de reclamacao/ideia. Senao a conversa normal da vila — e o
+      // proprio texto pronto do botao "Cobrar a familia" — acordava gente a toa.
+      if (praMim || citado || RECLAMACAO.test(texto) || IDEIA.test(texto)) novos.push({ l, quem, texto, praMim });
     } else if (l.tipo === 'SENTIU') {
       const s = (m.sentimentos ?? []).find((x) => x.seq === l.seq);
       if (s) novos.push({ l, quem, texto: s.texto ?? '', sentimento: s, praMim: false });
