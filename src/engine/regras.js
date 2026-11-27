@@ -26,10 +26,22 @@ function checaBase(mundo, cmd) {
   return null;
 }
 
+/**
+ * Quantas benfeitorias cabem nesta herdade. Cresce com o nivel de quem mora
+ * nela: 3 de nascenca e mais uma no 10, no 20 e no 30. Sem isso o jogo trava
+ * em tres pra sempre e a cadeia de producao — o que se faz enquanto a planta
+ * cresce — fica fechada pra quem ja passou da fase inicial.
+ */
+export function tetoDeVagas(mundo, her) {
+  const dono = mundo?.jogadores?.[her?.dono];
+  const nv = nivelDe(dono?.xp ?? 0);
+  return CONFIG.construcoesPorHerdade + CONFIG.vagasNosNiveis.filter((n) => nv >= n).length;
+}
+
 /** Vagas livres: as benfeitorias de bem comum (semVaga) nao contam. */
-export function vagasDe(her) {
+export function vagasDe(her, mundo = null) {
   const ocupam = her.construcoes.filter((e) => !Object.values(CONSTRUCOES).find((b) => b.efeito === e)?.semVaga).length;
-  return CONFIG.construcoesPorHerdade - ocupam;
+  return tetoDeVagas(mundo, her) - ocupam;
 }
 
 /** Faixa de preco permitida na vendinha para `qtd` unidades de `item`. */
@@ -390,7 +402,7 @@ export const REGRAS = {
       if (nivel(p) < b.nivel) return `${b.nome} abre no nível ${b.nivel}`;
       if (her.construcoes.includes(b.efeito)) return 'já existe uma dessas aqui';
       // Benfeitoria que cuida do bem comum nao disputa vaga com as que so servem a voce.
-      if (!b.semVaga && vagasDe(her) <= 0) return 'a herdade está cheia';
+      if (!b.semVaga && vagasDe(her, mundo) <= 0) return 'a herdade está cheia';
       for (const [rec, qtd] of Object.entries(b.custo)) {
         if ((p.inventario[rec] ?? 0) < qtd) return `faltam ${qtd - (p.inventario[rec] ?? 0)} de ${rec}`;
       }

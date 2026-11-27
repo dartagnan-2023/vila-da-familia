@@ -3,7 +3,7 @@ import {
   nivelDe, xpParaNivel, precoDe, nomeDe, FUNDO, FEIRA,
 } from './conteudo.js';
 import { vizinhas, temConstrucao, obrasDaVez, faseDaVila } from './mundo.js';
-import { REGRAS, missoesDoDia, lotesDe, vagasDe, cumpriramACota } from './regras.js';
+import { REGRAS, missoesDoDia, lotesDe, vagasDe, tetoDeVagas, cumpriramACota } from './regras.js';
 import { projetar, estaMadura, prontaEm, duracaoCultura, rotuloDuracao, velocidade } from './tempo.js';
 
 // ---------------------------------------------------------------------------
@@ -131,7 +131,8 @@ function herdadeView(mundo, h, eu) {
       const [chave, b] = Object.entries(CONSTRUCOES).find(([, x]) => x.efeito === e) ?? [e, { nome: e, texto: '' }];
       return { efeito: e, chave, nome: b.nome, texto: b.texto, icone: ICONE_CONSTRUCAO[e] };
     }),
-    vagas: vagasDe(h),
+    vagas: vagasDe(h, mundo),
+    vagasTotal: tetoDeVagas(mundo, h),
     proximoCanteiro: h.tiles.length < CONFIG.canteirosMax ? CONFIG.precoCanteiro[h.tiles.length - CONFIG.tilesPorHerdade] : null,
     canteiros: h.tiles.map((t, i) => canteiroView(mundo, t, i)),
     // As maquinas: o que esta fazendo, quando fica pronto, o que da pra por.

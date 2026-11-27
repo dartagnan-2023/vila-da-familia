@@ -601,7 +601,7 @@ function folhaFundo() {
 
 function folhaConstruir() {
   const v = v_();
-  folha(`<h2>🔨 Construir na horta</h2><p>${v.minhaHerdade.vagas} vaga(s). Cada benfeitoria muda alguma coisa pra você ou pros vizinhos.</p>
+  folha(`<h2>🔨 Construir na horta</h2><p>${v.minhaHerdade.vagas} de ${v.minhaHerdade.vagasTotal} vaga(s) livre(s). Você ganha mais uma vaga nos níveis 10, 20 e 30. Cada benfeitoria muda alguma coisa pra você ou pros vizinhos.</p>
     <div class="lista">${v.catalogo.construcoes.map((b) => {
       const [r] = acoesPossiveis(app.motor.mundo, app.eu, [{ tipo: 'CONSTRUIR', construcao: b.chave }]);
       const tem = v.minhaHerdade.construcoes.some((c) => c.chave === b.chave);

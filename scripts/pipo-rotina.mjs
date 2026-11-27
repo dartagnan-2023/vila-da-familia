@@ -199,7 +199,7 @@ function tarefas(motor, euId, log = []) {
   if (!v.hud.picaretaEm && eu.inventario.pedra < 30) fila.push({ cmd: { tipo: 'MINERAR' }, conta: 'tirei pedra' });
   // 7b. Benfeitoria que a vila precisa: poço (metade da água) e composteira (solo).
   const temPoco = minha.construcoes.includes('agua'), temComposteira = minha.construcoes.includes('solo');
-  const vaga = vagasDe(minha) > 0;   // a composteira nao ocupa vaga: quem conta isso e o motor
+  const vaga = vagasDe(minha, m) > 0;   // a composteira nao ocupa vaga, e o teto cresce com o nivel
   const temMoinho = minha.construcoes.includes('moinho'), temForno = minha.construcoes.includes('forno');
   if (vaga && !temPoco && eu.inventario.madeira >= 8 && eu.inventario.moedas >= 20) fila.push({ cmd: { tipo: 'CONSTRUIR', construcao: 'poco' }, conta: 'construí um poço (gasta metade da água)' });
   else if (vaga && !temComposteira && eu.inventario.madeira >= 5 && eu.inventario.moedas >= 10) fila.push({ cmd: { tipo: 'CONSTRUIR', construcao: 'composteira' }, conta: 'construí uma composteira (devolve terra)' });

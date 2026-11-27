@@ -15,7 +15,8 @@ export const CONFIG = {
   tilesPorHerdade: 9,
   canteirosMax: 12,             // 9 de nascenca + ate 3 comprados
   precoCanteiro: [60, 90, 120], // o 10o, o 11o e o 12o
-  construcoesPorHerdade: 3,
+  construcoesPorHerdade: 3,          // de nascenca
+  vagasNosNiveis: [10, 20, 30],      // e mais uma em cada um destes
   feedMax: 300,
   encomendasAbertas: 3,
   moedaPorMinuto: 1,            // o que a encomenda paga pelo TEMPO que a planta leva
