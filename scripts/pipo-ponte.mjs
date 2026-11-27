@@ -52,7 +52,7 @@ const anota = (o) => { try { appendFileSync(CAIXA, JSON.stringify({ ...o, em: ne
 // Estas são as que valem acordar gente. Na dúvida, escala: errar pro lado de
 // incomodar um humano é melhor que o Pipo dar uma resposta burra pra um
 // problema real — foi assim que a gente descobriu metade dos bugs até aqui.
-const RECLAMACAO = /\b(merda|porra|caralho|bosta|droga|lixo|odiei|odeio|horr[ií]vel|p[ée]ssimo|travou|trava|bug|quebr\w+|n[ãa]o funciona|n[ãa]o aparece|n[ãa]o consigo|n[ãa]o achei|n[ãa]o entendi|imposs[ií]vel|desisto|chato|saco|cansei|confus\w+|entediad\w+|t[ée]dio|dif[ií]cil demais|demora|lento|estranho|esquisito)\b/i;
+const RECLAMACAO = /\b(merda|porra|caralho|bosta|droga|lixo|odiei|odeio|horr[ií]vel|p[ée]ssimo|travou|trava|bug|quebr\w+|n[ãa]o funciona|n[ãa]o aparece|n[ãa]o consigo|n[ãa]o achei|n[ãa]o entendi|imposs[ií]vel|desisto|chato|saco|cansei|confus\w+|entediad\w+|t[ée]dio|dif[ií]cil demais|demora|lento|lerd\w+|devagar|travando|ruim|pior|feio|n[ãa]o gostei|estranho|esquisito)\b/i;
 const IDEIA = /\b(seria legal|poderia|podia|deveria|sugiro|sugest[ãa]o|e se|que tal|falta|precisa de|quero que|da pra|d[áa] pra)\b/i;
 
 // --- o que ela responde na hora ---------------------------------------------
@@ -60,6 +60,9 @@ const SAUDACAO = /^(e+a+e+|ea[ií]|opa|oi+|ol[áa]|fala|salve|suave|bom dia|boa 
 const ELOGIO = /\b(top|legal|massa|bacana|show|boa|mandou bem|muito bom|otimo|[óo]timo|amei|gostei|curti|maneiro|daora|irado|perfeito)\b/i;
 const AGRADECIMENTO = /\b(valeu|obrigad|brigad|vlw|thanks)\b/i;
 const QUEFAZER = /\b(o que (tem|fazer|rola|manda|vc me conta|voc[êe] me conta)|que fa[çc]o|tem o que|novidade|e a[ií])\b/i;
+// Enchimento de conversa: curto, sem pergunta, sem queixa. Nao tem o que levar
+// pra ninguem — e segurar isso aqui e o que mantem a conversa rapida.
+const ENCHIMENTO = /^(quero (so |s[óo] )?ver|vamos ver|vou ver|veremos|t[áa]|ta bom|t[áa] bom|ok|okay|certo|sei|hmm+|uhum|aham|pois (e|[ée])|e isso|[ée] isso|show|blz|beleza|falou|fechou|combinado|entendi|saquei|bora|vlw)[.!…]*$/i;
 
 const sorteia = (lista, semente) => lista[Math.abs(Math.trunc(semente)) % lista.length];
 
@@ -103,6 +106,12 @@ function responder(m, p, texto, giro = 0) {
 
   // Reclamação e ideia sobem sempre, mesmo vindo embrulhadas num elogio.
   if (RECLAMACAO.test(t) || IDEIA.test(t)) return null;
+
+  // Enchimento de conversa, ou frase curtinha sem pergunta: a ponte segura.
+  if (ENCHIMENTO.test(t) || (t.length <= 22 && !t.includes('?'))) {
+    const ok = sorteia(['Tamo aí.', 'Pode ver.', 'Tô na área.', 'Bora.', 'Fechou.'], n);
+    return faca ? `${ok} ${faca.charAt(0).toUpperCase()}${faca.slice(1)}.` : `${ok} Vila em ordem por aqui.`;
+  }
 
   if (QUEFAZER.test(t)) {
     return faca ? `${sorteia(['Oh:', 'Olha:', 'Tem sim:'], n)} ${faca}.`
