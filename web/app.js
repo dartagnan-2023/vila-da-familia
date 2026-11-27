@@ -605,6 +605,24 @@ function folhaPresente(para) {
     </div>${!v.hud.colheita.length && v.hud.madeira < 3 ? '<p>Nada pra dar agora — colhe ou corta lenha primeiro.</p>' : ''}`);
 }
 
+// Onde cada desafio do dia acontece. Sem isto, "Venda 3 vezes" e uma charada:
+// a pessoa entrega encomenda, acha que vendeu, e o contador nao mexe.
+const ONDE_MISSAO = {
+  vendas:     { folha: 'celeiro',  onde: 'no celeiro' },
+  compras:    { folha: 'celeiro',  onde: 'na vendinha' },
+  cortes:     { folha: 'mata',     onde: 'na mata' },
+  arvores:    { folha: 'mata',     onde: 'na mata' },
+  doacoes:    { folha: 'obra',     onde: 'na obra da vila' },
+  recados:    { folha: 'conversa', onde: 'no mural' },
+  ajudas:     { vai: 'sec-familia', onde: 'na horta da família' },
+  abracos:    { vai: 'sec-familia', onde: 'na família' },
+  encomendas: { vai: 'sec-pedidos', onde: 'nos pedidos' },
+  plantios:   { vai: 'sec-minha',   onde: 'na tua horta' },
+  colheitas:  { vai: 'sec-minha',   onde: 'na tua horta' },
+  cuidados:   { vai: 'sec-minha',   onde: 'na tua horta' },
+  producoes:  { vai: 'sec-minha',   onde: 'no moinho ou no forno' },
+};
+
 function folhaPendencias() {
   const v = v_();
   const itens = pendenciasDe(v);
@@ -612,7 +630,11 @@ function folhaPendencias() {
   folha(`<h2>📬 Pra fazer agora</h2><p>Toque num item e ele te leva lá.</p>
     <div class="lista">${itens.map((x, i) => `<button class="item" data-acao="pendencia" data-i="${i}"><span class="ic">${x.ic}</span><span class="txt">${esc(x.t)}</span>›</button>`).join('') || '<p>Tudo feito. Planta mais alguma coisa? 🌱</p>'}</div>
     <h3>Desafios de hoje <span class="mini">· novos à meia-noite</span></h3>
-    <div class="lista">${missoes.map((x) => `<div class="item ${x.recebida ? 'apagado' : ''}"><span class="ic">${x.recebida ? '✅' : x.cumprida ? '🎁' : '⬜'}</span><span class="txt"><b>${esc(x.texto)}</b>${x.recebida ? 'feito' : `${x.feito}/${x.meta} · ${esc(x.premioTexto)}`}</span>${x.cumprida && !x.recebida ? `<button class="btn" data-acao="cumprir-missao" data-indice="${x.indice}">Receber</button>` : ''}</div>`).join('')}</div>`);
+    <div class="lista">${missoes.map((x) => {
+      const o = ONDE_MISSAO[x.chave];
+      const levavel = o && !x.recebida && !x.cumprida;
+      return `<div class="item ${x.recebida ? 'apagado' : ''}" ${levavel ? `data-acao="missao-ir" data-chave="${x.chave}" role="button"` : ''}><span class="ic">${x.recebida ? '✅' : x.cumprida ? '🎁' : '⬜'}</span><span class="txt"><b>${esc(x.texto)}${o && !x.recebida ? ` <span class="mini">· ${esc(o.onde)}</span>` : ''}</b>${x.recebida ? 'feito' : `${x.feito}/${x.meta} · ${esc(x.premioTexto)}`}</span>${x.cumprida && !x.recebida ? `<button class="btn" data-acao="cumprir-missao" data-indice="${x.indice}">Receber</button>` : levavel ? '›' : ''}</div>`;
+    }).join('')}</div>`);
   app.pendencias = itens;
 }
 
@@ -882,6 +904,17 @@ document.addEventListener('click', async (e) => {
     },
     pendencias: folhaPendencias,
     pendencia: () => { const x = app.pendencias?.[Number(d.i)]; if (!x) return; fecha(); if (x.conversa) return folhaConversa(x.conversa === 'todos' ? null : x.conversa); if (x.vendinha) return folhaCeleiro(); if (x.acao === 'cumprir-missao') return manda({ tipo: 'CUMPRIR_MISSAO', indice: x.indice }, e); if (desktop()) { app.tela = x.vai === 'sec-rua' ? 'lojas' : x.vai.startsWith('her-') ? 'familia' : 'horta'; pinta(); } $(x.vai)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); },
+    'missao-ir': () => {
+      const o = ONDE_MISSAO[d.chave];
+      if (!o) return;
+      if (o.folha === 'celeiro') return folhaCeleiro();
+      if (o.folha === 'mata') return folhaMata();
+      if (o.folha === 'obra') return folhaObra();
+      if (o.folha === 'conversa') return folhaConversa(null);
+      fecha();
+      if (desktop()) { app.tela = o.vai === 'sec-pedidos' ? 'lojas' : o.vai === 'sec-familia' ? 'familia' : 'horta'; pinta(); }
+      setTimeout(() => $(o.vai)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 80);
+    },
     'cumprir-missao': async () => { const r = await manda({ tipo: 'CUMPRIR_MISSAO', indice: Number(d.indice) }, e); if (r.ok) { toast('🎁 prêmio recebido', 'bom'); folhaPendencias(); } },
     obra: folhaObra,
     feira: folhaFeira,

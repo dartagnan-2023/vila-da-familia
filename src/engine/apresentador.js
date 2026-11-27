@@ -96,7 +96,7 @@ export function visao(mundoCru, jogadorId, agora = mundoCru.agora) {
     fase: faseDaVila(mundo),
     missao: missaoAtual(mundo),
     missoesDoDia: eu ? missoesDoDia(mundo).map((m, i) => ({
-      indice: i, texto: m.texto, meta: m.meta, feito: Math.min(m.meta, eu.hoje?.[m.chave] ?? 0),
+      indice: i, chave: m.chave, texto: m.texto, meta: m.meta, feito: Math.min(m.meta, eu.hoje?.[m.chave] ?? 0),
       premio: m.premio, premioTexto: `+${m.premio.moedas} G`,
       cumprida: (eu.hoje?.[m.chave] ?? 0) >= m.meta, recebida: (eu.missoesFeitas ?? []).includes(i),
     })) : [],
