@@ -118,33 +118,33 @@ let desde = Number(opcao('desde', estado[chave] ?? -1));
 console.log(`🌉 a ponte do Pipo está de plantão na ${chave} (até ${minutos} min)`);
 
 for (;;) {
-  const { vila, motor } = await abrirVila(chave);
+  const { vila, log, motor } = await abrirVila(chave);
   const m = projetar(motor.mundo, Date.now());
   const eu = Object.values(m.jogadores).find((p) => p.nome === NOME_PIPO);
   if (!eu) { console.error(`O ${NOME_PIPO} não está nessa vila.`); process.exit(1); }
-  if (desde < 0) desde = m.seq;
+  if (desde < 0) desde = log.at(-1)?.ordem ?? 0;
 
   const novos = [];
-  for (const l of m.feed) {
-    if (l.seq <= desde || l.ator === eu.id) continue;
-    const quem = m.jogadores[l.ator];
+  for (const c of log) {
+    if (!(c.ordem > desde) || c.por === eu.id) continue;
+    const quem = m.jogadores[c.por];
     if (!quem) continue;
-    if (l.tipo === 'RECADO') {
-      const texto = l.texto.replace(/^[^:]+: "/, '').replace(/"$/, '');
-      const praMim = l.ref?.para === eu.id;
+    if (c.tipo === 'RECADO') {
+      const texto = c.texto ?? '';
+      const praMim = c.para === eu.id;
       const citado = /\bpipo\b/i.test(texto);
       // Recado no mural nao e dirigido ao Pipo: so sobe se citar ele ou se
       // tiver cara de reclamacao/ideia. Senao a conversa normal da vila — e o
       // proprio texto pronto do botao "Cobrar a familia" — acordava gente a toa.
-      if (praMim || citado || RECLAMACAO.test(texto) || IDEIA.test(texto)) novos.push({ l, quem, texto, praMim });
-    } else if (l.tipo === 'SENTIU') {
-      const s = (m.sentimentos ?? []).find((x) => x.seq === l.seq);
-      if (s) novos.push({ l, quem, texto: s.texto ?? '', sentimento: s, praMim: false });
+      if (praMim || citado || RECLAMACAO.test(texto) || IDEIA.test(texto)) novos.push({ quem, texto, praMim });
+    } else if (c.tipo === 'SENTIR') {
+      novos.push({ quem, texto: c.texto ?? '', sentimento: { emocao: c.emocao, sobre: c.sobre }, praMim: false });
     }
   }
 
+  const ultimaOrdem = log.at(-1)?.ordem ?? desde;
   if (novos.length) {
-    desde = m.seq;
+    desde = ultimaOrdem;
     grava({ ...estado, [chave]: desde });
     const subir = [];
     for (const n of novos) {

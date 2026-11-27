@@ -26,7 +26,9 @@ export async function abrirVila(chave) {
   for (let desde = 0; ; ) {
     const pagina = await rpc('ler_comandos', { p_vila: vila.id, p_desde: desde });
     if (!pagina.length) break;
-    log.push(...pagina.map((r) => r.dados));
+    // `ordem` vem junto: e o unico numero estavel desta vila. O seq do mundo
+    // e derivado das regras e muda quando as regras mudam.
+    log.push(...pagina.map((r) => ({ ...r.dados, ordem: Number(r.ordem) })));
     desde = pagina.at(-1).ordem;
   }
   const motor = Motor.reproduzir(log, { semente: vila.semente, nome: vila.nome });

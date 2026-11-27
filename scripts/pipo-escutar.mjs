@@ -43,28 +43,33 @@ const grava = (o) => { try { writeFileSync(ARQ, JSON.stringify(o, null, 2)); } c
 // Palavra dura não é problema: é sinal de que alguém se importa o bastante.
 const IRRITACAO = /\b(merda|porra|caralho|bosta|droga|lixo|odiei|odeio|horr[ií]vel|p[ée]ssimo|travou|bug|n[ãa]o funciona|imposs[ií]vel|desisto|chato|saco|cansei|confus[ao])\b/i;
 
-/** O que, no feed novo, merece acordar quem está escutando. */
-function escutar(mundo, euId, desde) {
+/**
+ * O que, no log novo, merece acordar quem está escutando.
+ *
+ * O marcador é `ordem` — o número que o banco dá a cada comando. O `seq` do
+ * mundo não serve: ele é recontado a cada leitura e anda pra trás quando uma
+ * regra muda, e foi assim que o Pipo ficou surdo por uma tarde inteira.
+ */
+function escutar(mundo, log, euId, desde) {
   const out = [];
-  for (const l of mundo.feed) {
-    if (l.seq <= desde || l.ator === euId) continue;
-    const quem = mundo.jogadores[l.ator]?.nome ?? 'alguém';
-    if (l.tipo === 'RECADO') {
-      const texto = l.texto.replace(/^[^:]+: "/, '').replace(/"$/, '');
-      const praMim = l.ref?.para === euId;
+  for (const c of log) {
+    if (!(c.ordem > desde) || c.por === euId) continue;
+    const quem = mundo.jogadores[c.por]?.nome ?? 'alguém';
+    if (c.tipo === 'RECADO') {
+      const texto = c.texto ?? '';
+      const praMim = c.para === euId;
       const citado = /\bpipo\b/i.test(texto);
-      if (praMim || citado || !l.ref?.para) {
-        out.push({ seq: l.seq, de: quem, deId: l.ator,
+      if (praMim || citado || !c.para) {
+        out.push({ ordem: c.ordem, de: quem, deId: c.por,
           tipo: praMim ? 'falou comigo' : citado ? 'me citou' : 'mural',
           texto, urgente: IRRITACAO.test(texto) });
       }
-    } else if (l.tipo === 'SENTIU') {
-      const s = (mundo.sentimentos ?? []).find((x) => x.seq === l.seq);
-      if (s) out.push({ seq: l.seq, de: quem, deId: l.ator, tipo: 'reação',
-        texto: s.texto ?? '', emocao: `${EMOCOES[s.emocao]?.icone ?? ''} ${EMOCOES[s.emocao]?.nome ?? s.emocao}`,
-        sobre: s.sobre, urgente: EMOCOES[s.emocao]?.cor === 'ruim' });
-    } else if (l.tipo === 'JOGADOR_ENTROU') {
-      out.push({ seq: l.seq, de: quem, deId: l.ator, tipo: 'chegou agora', texto: `${quem} entrou na vila pela primeira vez` });
+    } else if (c.tipo === 'SENTIR') {
+      out.push({ ordem: c.ordem, de: quem, deId: c.por, tipo: 'reação',
+        texto: c.texto ?? '', emocao: `${EMOCOES[c.emocao]?.icone ?? ''} ${EMOCOES[c.emocao]?.nome ?? c.emocao}`,
+        sobre: c.sobre, urgente: EMOCOES[c.emocao]?.cor === 'ruim' });
+    } else if (c.tipo === 'ENTRAR') {
+      out.push({ ordem: c.ordem, de: quem, deId: c.por, tipo: 'chegou agora', texto: `${quem} entrou na vila pela primeira vez` });
     }
   }
   return out;
@@ -75,15 +80,16 @@ const { motor: primeiro } = await abrirVila(chave);
 const euId = Object.values(primeiro.mundo.jogadores).find((p) => p.nome === NOME_PIPO)?.id;
 if (!euId) { console.error(`O ${NOME_PIPO} não está nessa vila.`); process.exit(1); }
 
-let desde = Number(opcao('desde', estado[chave] ?? primeiro.mundo.seq));
+let desde = Number(opcao('desde', estado[chave] ?? 0));
 const limite = Date.now() + minutos * 60e3;
 console.log(`👂 o Pipo está ouvindo a ${chave} (de ${INTERVALO / 1000} em ${INTERVALO / 1000}s, por até ${minutos} min)`);
 
 for (;;) {
-  const { motor } = await abrirVila(chave);
-  const novos = escutar(motor.mundo, euId, desde);
+  const { motor, log } = await abrirVila(chave);
+  if (!desde) desde = log.at(-1)?.ordem ?? 0;
+  const novos = escutar(motor.mundo, log, euId, desde);
   if (novos.length) {
-    grava({ ...estado, [chave]: motor.mundo.seq });
+    grava({ ...estado, [chave]: log.at(-1)?.ordem ?? desde });
     console.log(`\n📬 CHEGOU PRO PIPO (${novos.length}):\n`);
     for (const n of novos) {
       console.log(`  ${n.urgente ? '🔥 ' : ''}[${n.tipo}] ${n.de}${n.emocao ? ` — ${n.emocao}` : ''}${n.sobre ? ` (${n.sobre})` : ''}`);
@@ -95,7 +101,7 @@ for (;;) {
     process.exit(0);
   }
   if (Date.now() >= limite) {
-    grava({ ...estado, [chave]: motor.mundo.seq });
+    grava({ ...estado, [chave]: log.at(-1)?.ordem ?? desde });
     console.log('\n(nada novo — o Pipo ficou ouvindo e ninguém falou)');
     process.exit(0);
   }

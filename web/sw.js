@@ -32,11 +32,16 @@ self.addEventListener('push', (e) => {
 // pessoa já está com o jogo aberto em algum lugar, traz aquela aba pra frente.
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  const destino = new URL(e.notification.data?.url ?? './index.html', self.location.href).href;
+  // A casa do jogo é onde ESTE arquivo mora. Isso sempre existe — então o
+  // toque nunca cai num 404, por pior que esteja o endereço que veio no aviso.
+  const casa = self.location.href.replace(/sw\.js(\?.*)?$/, '');
+  let busca = '';
+  try { busca = new URL(e.notification.data?.url ?? '', casa).search; } catch { busca = ''; }
+  const destino = casa + busca;
   e.waitUntil((async () => {
     const abas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const aba of abas) {
-      if (aba.url.startsWith(self.location.href.replace(/sw\.js$/, ''))) {
+      if (aba.url.startsWith(casa)) {
         await aba.focus();
         aba.postMessage({ de: 'pipo', url: destino });
         return;
