@@ -253,6 +253,10 @@ const REDUCERS = {
     p.encomendas[d.indice] = d.nova;
     p.encomendasGeradas = (p.encomendasGeradas ?? 0) + 1;
     conta(mundo, ev.ator, 'encomendas');
+    // Entregar encomenda por moeda E vender — "Caraca, mas entregar encomendas
+    // e vender tambem... Nao errei em nada". Ele tem razao: quem decide o que
+    // a palavra quer dizer e quem joga, nao quem escreveu o contador.
+    conta(mundo, ev.ator, 'vendas');
     xp(mundo, ev.ator, d.xp);
   },
 

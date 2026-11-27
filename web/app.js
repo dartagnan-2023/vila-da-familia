@@ -608,7 +608,7 @@ function folhaPresente(para) {
 // Onde cada desafio do dia acontece. Sem isto, "Venda 3 vezes" e uma charada:
 // a pessoa entrega encomenda, acha que vendeu, e o contador nao mexe.
 const ONDE_MISSAO = {
-  vendas:     { folha: 'celeiro',  onde: 'no celeiro' },
+  vendas:     { folha: 'celeiro',  onde: 'no celeiro ou entregando pedido' },
   compras:    { folha: 'celeiro',  onde: 'na vendinha' },
   cortes:     { folha: 'mata',     onde: 'na mata' },
   arvores:    { folha: 'mata',     onde: 'na mata' },
