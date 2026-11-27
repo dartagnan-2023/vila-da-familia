@@ -18,7 +18,8 @@
     "pipo:rotina": "node scripts/pipo-rotina.mjs",
     "pipo:falar": "node scripts/pipo-falar.mjs",
     "pipo:avisar": "node scripts/pipo-avisar.mjs",
-    "pipo:escutar": "node scripts/pipo-escutar.mjs"
+    "pipo:escutar": "node scripts/pipo-escutar.mjs",
+    "pipo:ponte": "node scripts/pipo-ponte.mjs"
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "^0.128.0",

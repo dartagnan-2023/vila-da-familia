@@ -1,0 +1,179 @@
+// ---------------------------------------------------------------------------
+// A ponte do Pipo.
+//
+// Pedido do Leandro, escrito dentro do jogo: "Teria alguma forma de deixar
+// algum modelo fazendo a ponte? Sintetizando as respostas, e o que precisar ir
+// pra você realmente, chegar até você? Até pq assim a gente não gasta tokens
+// valiosos."
+//
+// É isso, e sem modelo nenhum: quase toda mensagem de jogo é "eae", "e aí, o
+// que tem pra fazer?", "top" — e essas o Pipo responde sozinho, na hora, com
+// os números da vila na mão. O que ele NÃO sabe responder (reclamação, bug,
+// dúvida de verdade, ideia) é o que vale acordar quem mexe no jogo: aí ele
+// anota, avisa a pessoa que levou adiante, e SAI — e quem está rodando a ponte
+// acorda e lê.
+//
+// Resposta de papo curto: menos de um segundo, custo zero.
+// Resposta de coisa séria: continua vindo de gente.
+//
+//   npm run pipo:ponte -- VILA-XXXXX-XXXXX              fica de plantão
+//   npm run pipo:ponte -- VILA-XXXXX-XXXXX --minutos 30
+//   npm run pipo:ponte -- VILA-XXXXX-XXXXX --seco       só mostra o que faria
+// ---------------------------------------------------------------------------
+import { readFileSync, writeFileSync, appendFileSync } from 'node:fs';
+import { abrirVila, enviar } from './vila-remota.mjs';
+import { visao } from '../src/engine/apresentador.js';
+import { projetar } from '../src/engine/tempo.js';
+import { EMOCOES, nivelDe } from '../src/engine/conteudo.js';
+
+const ARQ = new URL('../.pipo-ouvido.json', import.meta.url);
+const CAIXA = new URL('../.pipo-caixa.jsonl', import.meta.url);
+const NOME_PIPO = 'Pipo';
+const INTERVALO = 8e3;
+
+const args = process.argv.slice(2);
+const chave = args.find((a) => a.startsWith('VILA-'))?.toUpperCase();
+const seco = args.includes('--seco');
+const opcao = (n, p) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : p; };
+const minutos = Number(opcao('minutos', 50));
+
+if (!chave) { console.error('uso: npm run pipo:ponte -- VILA-XXXXX-XXXXX [--minutos 50] [--seco]'); process.exit(1); }
+
+const lido = () => { try { return JSON.parse(readFileSync(ARQ, 'utf-8')); } catch { return {}; } };
+// No ensaio nada e marcado como lido: senao o teste engolia a mensagem de verdade.
+const grava = (o) => { if (seco) return; try { writeFileSync(ARQ, JSON.stringify(o, null, 2)); } catch {} };
+const anota = (o) => { try { appendFileSync(CAIXA, JSON.stringify({ ...o, em: new Date().toISOString() }) + '\n'); } catch {} };
+
+// --- o que a ponte NÃO responde ---------------------------------------------
+// Estas são as que valem acordar gente. Na dúvida, escala: errar pro lado de
+// incomodar um humano é melhor que o Pipo dar uma resposta burra pra um
+// problema real — foi assim que a gente descobriu metade dos bugs até aqui.
+const RECLAMACAO = /\b(merda|porra|caralho|bosta|droga|lixo|odiei|odeio|horr[ií]vel|p[ée]ssimo|travou|trava|bug|quebr\w+|n[ãa]o funciona|n[ãa]o aparece|n[ãa]o consigo|n[ãa]o achei|n[ãa]o entendi|imposs[ií]vel|desisto|chato|saco|cansei|confus\w+|entediad\w+|t[ée]dio|dif[ií]cil demais|demora|lento|estranho|esquisito)\b/i;
+const IDEIA = /\b(seria legal|poderia|podia|deveria|sugiro|sugest[ãa]o|e se|que tal|falta|precisa de|quero que|da pra|d[áa] pra)\b/i;
+
+// --- o que ela responde na hora ---------------------------------------------
+const SAUDACAO = /^(e+a+e+|ea[ií]|opa|oi+|ol[áa]|fala|salve|suave|bom dia|boa tarde|boa noite|tudo bem|beleza|blz|como (tu |voc[êe] )?(ta|est[áa]|vai))\b/i;
+const ELOGIO = /\b(top|legal|massa|bacana|show|boa|mandou bem|muito bom|otimo|[óo]timo|amei|gostei|curti|maneiro|daora|irado|perfeito)\b/i;
+const AGRADECIMENTO = /\b(valeu|obrigad|brigad|vlw|thanks)\b/i;
+const QUEFAZER = /\b(o que (tem|fazer|rola|manda|vc me conta|voc[êe] me conta)|que fa[çc]o|tem o que|novidade|e a[ií])\b/i;
+
+const sorteia = (lista, semente) => lista[Math.abs(semente) % lista.length];
+
+/**
+ * A coisa mais útil pra essa pessoa fazer agora, em uma frase.
+ * Sai dos números de verdade — é isso que separa "resposta pronta" de
+ * "resposta burra". A mesma leitura que o aviso do celular usa.
+ */
+function oQueFazer(m, p) {
+  const v = visao(m, p.id);
+  const her = m.herdades[p.herdade];
+  const f = v.feira;
+  if (f && !f.concluida && !f.euPronto) return `a Feira fecha se tu ${f.texto} — faltam ${f.meuFalta} ${f.unidade} pra tua parte`;
+  const pronta = v.encomendas.find((e) => e.pronta);
+  if (pronta) return `tem encomenda fechada esperando: ${pronta.moedas} G de ${pronta.cliente}`;
+  const sos = her.tiles.filter((t) => t?.problema).length;
+  if (sos) return `${sos} planta tua parou pedindo socorro`;
+  const maduras = v.minhaHerdade.canteiros.filter((c) => c.pronto).length;
+  if (maduras) return `tem ${maduras} canteiro(s) teu no ponto de colher`;
+  const vazios = v.minhaHerdade.canteiros.filter((c) => c.vazio).length;
+  if (vazios) return `tem ${vazios} canteiro(s) vazio(s) te esperando`;
+  if (v.minhaHerdade.vagas > 0) return `tu tem ${v.minhaHerdade.vagas} vaga(s) de construção livre(s) — dá pra levantar coisa nova`;
+  const ajuda = v.pedidosDeAjuda[0];
+  if (ajuda) return `a horta d${ajuda.dono ? 'e ' + (m.jogadores[ajuda.dono]?.nome ?? 'alguém') : 'e alguém'} tá pedindo socorro`;
+  const falta = v.encomendas[0]?.itens.find((i) => !i.ok);
+  if (falta) return `a encomenda de ${v.encomendas[0].cliente} precisa de ${falta.qtd - falta.tenho} ${falta.nome.toLowerCase()}`;
+  return null;
+}
+
+/** A resposta pronta — ou null, que quer dizer "isso aqui é pra gente". */
+function responder(m, p, texto) {
+  const t = texto.trim();
+  const n = t.length + t.charCodeAt(0);
+  const faca = oQueFazer(m, p);
+  const nv = nivelDe(p.xp ?? 0);
+
+  // Reclamação e ideia sobem sempre, mesmo vindo embrulhadas num elogio.
+  if (RECLAMACAO.test(t) || IDEIA.test(t)) return null;
+
+  if (QUEFAZER.test(t)) {
+    return faca ? `${sorteia(['Oh:', 'Olha:', 'Tem sim:'], n)} ${faca}.`
+      : `Tá tudo em dia por aqui, ${p.nome.split(' ')[0]} — horta plantada, vila em ordem. Se tu achar que tá vazio demais, me fala que eu levo adiante.`;
+  }
+  if (SAUDACAO.test(t)) {
+    const ola = sorteia([`Suave, ${p.nome.split(' ')[0]}!`, `Eae! Tô por aqui.`, `Opa! Firme.`], n);
+    return faca ? `${ola} ${faca.charAt(0).toUpperCase()}${faca.slice(1)}.` : `${ola} Vila em ordem, nível ${nv} e tudo plantado.`;
+  }
+  if (AGRADECIMENTO.test(t)) return sorteia(['Tamo junto.', 'De nada, vizinho.', 'Precisando, grita.'], n);
+  if (ELOGIO.test(t)) {
+    const fim = faca ? ` Oh, ${faca}.` : '';
+    return `${sorteia(['Valeu!', 'Boa!', 'Aê!'], n)}${fim}`;
+  }
+  return null;   // não sei responder isso: é pra gente de verdade
+}
+
+// ---------------------------------------------------------------------------
+const estado = lido();
+const limite = Date.now() + minutos * 60e3;
+let desde = Number(opcao('desde', estado[chave] ?? -1));
+console.log(`🌉 a ponte do Pipo está de plantão na ${chave} (até ${minutos} min)`);
+
+for (;;) {
+  const { vila, motor } = await abrirVila(chave);
+  const m = projetar(motor.mundo, Date.now());
+  const eu = Object.values(m.jogadores).find((p) => p.nome === NOME_PIPO);
+  if (!eu) { console.error(`O ${NOME_PIPO} não está nessa vila.`); process.exit(1); }
+  if (desde < 0) desde = m.seq;
+
+  const novos = [];
+  for (const l of m.feed) {
+    if (l.seq <= desde || l.ator === eu.id) continue;
+    const quem = m.jogadores[l.ator];
+    if (!quem) continue;
+    if (l.tipo === 'RECADO') {
+      const texto = l.texto.replace(/^[^:]+: "/, '').replace(/"$/, '');
+      const praMim = l.ref?.para === eu.id;
+      if (praMim || /\bpipo\b/i.test(texto) || !l.ref?.para) novos.push({ l, quem, texto, praMim });
+    } else if (l.tipo === 'SENTIU') {
+      const s = (m.sentimentos ?? []).find((x) => x.seq === l.seq);
+      if (s) novos.push({ l, quem, texto: s.texto ?? '', sentimento: s, praMim: false });
+    }
+  }
+
+  if (novos.length) {
+    desde = m.seq;
+    grava({ ...estado, [chave]: desde });
+    const subir = [];
+    for (const n of novos) {
+      // Reação sem texto não dá o que responder; reação COM texto é ouro e sobe.
+      const resposta = n.sentimento ? null : responder(m, n.quem, n.texto);
+      if (resposta && n.praMim) {
+        console.log(`  ⚡ ${n.quem.nome}: "${n.texto}"\n     → ${resposta}`);
+        if (!seco) await enviar(vila, motor, { tipo: 'RECADO', texto: resposta, para: n.quem.id, por: eu.id, data: new Date().toISOString().slice(0, 10) });
+      } else {
+        subir.push(n);
+      }
+    }
+    if (subir.length) {
+      console.log(`\n📬 ISSO AQUI É PRA VOCÊ (${subir.length}):\n`);
+      for (const n of subir) {
+        const marca = n.sentimento ? `${EMOCOES[n.sentimento.emocao]?.icone ?? ''} ${EMOCOES[n.sentimento.emocao]?.nome ?? ''}` : 'recado';
+        console.log(`  [${marca}] ${n.quem.nome} (${n.quem.id})`);
+        if (n.texto) console.log(`      "${n.texto}"`);
+        anota({ vila: chave, quem: n.quem.nome, id: n.quem.id, texto: n.texto, tipo: marca, subiu: true });
+      }
+      // Avisa a pessoa que a mensagem dela não caiu no vazio, e sai pra quem
+      // está rodando a ponte acordar e responder de verdade.
+      const primeiro = subir.find((n) => n.praMim);
+      if (primeiro && !seco) {
+        await enviar(vila, motor, { tipo: 'RECADO', por: eu.id, para: primeiro.quem.id, data: new Date().toISOString().slice(0, 10),
+          texto: 'Essa aí eu não resolvo sozinho — já anotei e levei pro pessoal que mexe no jogo. Volto já com resposta.' });
+      }
+      console.log('\nResponda como o Pipo:');
+      console.log(`  npm run pipo:falar -- ${chave} recado "frase" --para <primeiro nome>`);
+      process.exit(0);
+    }
+  }
+
+  if (Date.now() >= limite) { grava({ ...estado, [chave]: desde }); console.log('\n(plantão encerrado — nada que precisasse de gente)'); process.exit(0); }
+  await new Promise((r) => setTimeout(r, INTERVALO));
+}
