@@ -218,6 +218,8 @@ function naoLidas() {
 }
 const marcaLidas = () => localStorage.setItem(`vila:lido:${app.chave}`, String(app.motor.mundo.seq));
 
+const hojeLocal = () => new Date().toLocaleDateString('sv');  // 'AAAA-MM-DD' no fuso de quem joga
+
 function pinta() {
   if (!app.motor || !app.eu) return;
   const v = v_();
@@ -271,7 +273,10 @@ function pinta() {
       ? 'Regar gasta a água de todos, e teu Poço já corta o teu gasto pela metade. Segure o arroz e o café (bebem 5 e 3) e plante mudas: mata em pé enche o rio.'
       : 'Regar gasta a água de todos. Um Poço na tua horta corta teu gasto pela metade (8 madeira, 20 moedas). E mata em pé enche o rio.',
     botao: tenho('agua') ? 'Plantar mudas' : 'Fazer um poço' });
-  if (comum('solo') < 25) crises.push({ icone: '🪨', acao: tenho('solo') ? 'cobrar' : 'construir',
+  // Quem ja tem a composteira e ja cobrou hoje nao tem mais o que fazer aqui:
+  // o cartaz cala pra ele e a cobranca segue pelos avisos de quem falta.
+  const jaCobrou = localStorage.getItem('vila:cobrei:solo') === hojeLocal();
+  if (comum('solo') < 25 && !(tenho('solo') && jaCobrou)) crises.push({ icone: '🪨', acao: tenho('solo') ? 'cobrar' : 'construir',
     titulo: `A terra está cansada — ${comum('solo')} de 100`,
     texto: tenho('solo')
       ? `Tua Composteira já está devolvendo terra todo dia. Hoje a vila tem ${quantas('solo')} — cada uma vale +3 por dia.${faltam().length ? ` Ainda falta a de: ${faltam().join(', ')}.` : ' Todo mundo tem a sua!'}`
@@ -962,7 +967,12 @@ document.addEventListener('click', async (e) => {
     },
     'pipo-fecha': () => { document.querySelector('.pipo')?.remove(); app.perguntando = null; },
     pipo: folhaPipo,
-    cobrar: () => { folhaConversa(null); setTimeout(() => { const i = $('in-recado'); if (i && !i.value) { i.value = 'A terra da vila tá no chão. Quem ainda não tem Composteira, faz a sua: 5 madeira e 10 moedas, e não ocupa vaga.'; i.focus(); } }, 150); },
+    cobrar: () => {
+      // Cobrou? Entao o recado e com os outros. O cartaz cala pra ele ate amanha.
+      localStorage.setItem('vila:cobrei:solo', hojeLocal());
+      folhaConversa(null);
+      setTimeout(() => { const i = $('in-recado'); if (i && !i.value) { i.value = 'A terra da vila tá no chão. Quem ainda não tem Composteira, faz a sua: 5 madeira e 10 moedas, e não ocupa vaga.'; i.focus(); } }, 150);
+    },
     'guia-de-novo': () => { fecha(); localStorage.setItem('vila:guia', '0'); guia(); },
     sino: async () => {
       if (sinoLigado()) {

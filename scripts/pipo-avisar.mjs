@@ -85,6 +85,17 @@ function motivoPara(mundo, p, log, agora) {
   const recado = recentes(DIA).reverse().find((c) => c.tipo === 'RECADO' && c.para === p.id && c.por !== p.id);
   if (recado) return { tag: 'recado', titulo: `${mundo.jogadores[recado.por]?.nome ?? 'Alguém'} falou com você 💬`, corpo: recado.texto };
 
+  // 3b. O bem comum no chão, e falta justamente a benfeitoria dela. A bronca
+  // tem que chegar em quem pode resolver — não em quem já construiu a sua.
+  if (mundo.comuns.solo < 30 && !her.construcoes.includes('solo')) {
+    return { tag: 'composteira', titulo: 'A terra da vila tá no chão 🪨',
+      corpo: `${mundo.comuns.solo} de 100 — e a tua Composteira é uma das que falta. Sai por 5 madeira e 10 moedas, devolve 3 de terra por dia pra vila inteira e nem ocupa vaga na horta.` };
+  }
+  if (mundo.comuns.floresta < 35 && (p.hoje?.arvores ?? 0) === 0) {
+    return { tag: 'mata', titulo: 'A mata tá rala 🪵',
+      corpo: `${mundo.comuns.floresta} de 100. Uma muda custa 1 madeira e devolve 4 — e sem mata em pé o rio seca pra todo mundo.` };
+  }
+
   // 4. A horta dela parou e só ela pode destravar.
   const sos = her.tiles.filter((t) => t?.problema).length;
   if (sos) return { tag: 'sos', titulo: `${p.nome}, sua horta pediu socorro 💧`, corpo: `${sos} planta${sos > 1 ? 's pararam' : ' parou'} de crescer esperando você. É um toque pra resolver.` };
