@@ -21,7 +21,7 @@
 //   npm run pipo:ponte -- VILA-XXXXX-XXXXX --seco       só mostra o que faria
 // ---------------------------------------------------------------------------
 import { readFileSync, writeFileSync, appendFileSync } from 'node:fs';
-import { abrirVila, enviar } from './vila-remota.mjs';
+import { abrirVila, enviar, rpc } from './vila-remota.mjs';
 import { visao } from '../src/engine/apresentador.js';
 import { projetar } from '../src/engine/tempo.js';
 import { EMOCOES, nivelDe } from '../src/engine/conteudo.js';
@@ -29,7 +29,7 @@ import { EMOCOES, nivelDe } from '../src/engine/conteudo.js';
 const ARQ = new URL('../.pipo-ouvido.json', import.meta.url);
 const CAIXA = new URL('../.pipo-caixa.jsonl', import.meta.url);
 const NOME_PIPO = 'Pipo';
-const INTERVALO = 8e3;
+const INTERVALO = 4e3;   // espiada curta: so o que chegou de novo
 
 const args = process.argv.slice(2);
 const chave = args.find((a) => a.startsWith('VILA-'))?.toUpperCase();
@@ -97,9 +97,10 @@ function oQueFazer(m, p) {
  * `giro` é usado quando a primeira escolha saiu igual à última que ele disse:
  * gira a frase até sair diferente.
  */
+let vez = 0;   // gira a cada resposta: senão o mesmo "Bora." sai duas vezes
 function responder(m, p, texto, giro = 0) {
   const t = texto.trim();
-  const n = t.length + t.charCodeAt(0) + giro;
+  const n = t.length + t.charCodeAt(0) + giro + vez;
   const faca = oQueFazer(m, p);
   const nv = nivelDe(p.xp ?? 0);
   const denovo = giro > 0;
@@ -137,12 +138,26 @@ const limite = Date.now() + minutos * 60e3;
 let desde = Number(opcao('desde', estado[chave] ?? -1));
 console.log(`🌉 a ponte do Pipo está de plantão na ${chave} (até ${minutos} min)`);
 
+// Abre a vila uma vez só. Daqui pra frente o motor é mantido vivo: cada
+// espiada traz apenas os comandos novos e os aplica aqui mesmo.
+const { vila, log: logInicial, motor } = await abrirVila(chave);
+const euId = Object.values(motor.mundo.jogadores).find((p) => p.nome === NOME_PIPO)?.id;
+if (!euId) { console.error(`O ${NOME_PIPO} não está nessa vila.`); process.exit(1); }
+let ultimaOrdemVista = logInicial.at(-1)?.ordem ?? 0;
+if (desde < 0) desde = ultimaOrdemVista;
+
+/** Só o que entrou no log depois do último comando que já aplicamos. */
+async function chegaram() {
+  const pagina = await rpc('ler_comandos', { p_vila: vila.id, p_desde: ultimaOrdemVista });
+  const cmds = (pagina ?? []).map((r) => ({ ...r.dados, ordem: Number(r.ordem) }));
+  for (const c of cmds) { motor.executar(c); ultimaOrdemVista = Math.max(ultimaOrdemVista, c.ordem); }
+  return cmds;
+}
+
 for (;;) {
-  const { vila, log, motor } = await abrirVila(chave);
+  const log = await chegaram();
   const m = projetar(motor.mundo, Date.now());
-  const eu = Object.values(m.jogadores).find((p) => p.nome === NOME_PIPO);
-  if (!eu) { console.error(`O ${NOME_PIPO} não está nessa vila.`); process.exit(1); }
-  if (desde < 0) desde = log.at(-1)?.ordem ?? 0;
+  const eu = m.jogadores[euId];
 
   const novos = [];
   for (const c of log) {
@@ -162,7 +177,7 @@ for (;;) {
     }
   }
 
-  const ultimaOrdem = log.at(-1)?.ordem ?? desde;
+  const ultimaOrdem = ultimaOrdemVista;
   if (novos.length) {
     desde = ultimaOrdem;
     grava({ ...estado, [chave]: desde });
@@ -176,6 +191,7 @@ for (;;) {
         resposta = responder(m, n.quem, n.texto, giro);
       }
       if (resposta && n.praMim) {
+        vez++;
         dito[n.quem.id] = resposta;
         console.log(`  ⚡ ${n.quem.nome}: "${n.texto}"\n     → ${resposta}`);
         if (!seco) await enviar(vila, motor, { tipo: 'RECADO', texto: resposta, para: n.quem.id, por: eu.id, data: new Date().toISOString().slice(0, 10) });
@@ -221,6 +237,6 @@ for (;;) {
     }
   }
 
-  if (Date.now() >= limite) { grava({ ...estado, [chave]: desde }); console.log('\n(plantão encerrado — nada que precisasse de gente)'); process.exit(0); }
+  if (Date.now() >= limite) { grava({ ...estado, [chave]: ultimaOrdemVista }); console.log('\n(plantão encerrado — nada que precisasse de gente)'); process.exit(0); }
   await new Promise((r) => setTimeout(r, INTERVALO));
 }
