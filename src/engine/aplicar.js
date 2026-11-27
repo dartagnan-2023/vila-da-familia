@@ -95,7 +95,8 @@ function fecharFeira(mundo, ev) {
   const gente = cumpriramACota(mundo);
   // Domingo e o dia do perdao: se a semana inteira so apareceu uma pessoa (ou
   // so o Pipo), a feira acontece assim mesmo. Nos outros seis dias ela espera.
-  const minimo = FEIRA.sozinhoNoDomingo && diaDaSemana(mundo) === 0 ? 1 : FEIRA.pessoasMin;
+  const soZinho = FEIRA.sozinhoDesde && mundo.dataDoDia >= FEIRA.sozinhoDesde && diaDaSemana(mundo) === 0;
+  const minimo = soZinho ? 1 : FEIRA.pessoasMin;
   if (gente.length < minimo) return;
   meta.concluida = true;
   mundo.vila.festaAte = (mundo.agora ?? 0) + FEIRA.festaDias * 86400e3;
