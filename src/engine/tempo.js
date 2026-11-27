@@ -33,10 +33,14 @@ export function velocidade(mundo) {
   return v;
 }
 
-/** Sabado ou domingo pela data do log — nunca pelo relogio de quem esta lendo. */
+/** Dia da semana pela data do log — nunca pelo relogio de quem esta lendo. */
+export function diaDaSemana(mundo) {
+  if (!mundo.dataDoDia) return -1;
+  return new Date(`${mundo.dataDoDia}T12:00:00Z`).getUTCDay(); // 0 = domingo
+}
+
 export function fimDeSemana(mundo) {
-  if (!mundo.dataDoDia) return false;
-  const d = new Date(`${mundo.dataDoDia}T12:00:00Z`).getUTCDay();
+  const d = diaDaSemana(mundo);
   return d === 0 || d === 6;
 }
 

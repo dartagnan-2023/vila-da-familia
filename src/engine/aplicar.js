@@ -1,6 +1,7 @@
 import { CONFIG, FEIRA } from './conteudo.js';
 import { limita } from './mundo.js';
 import { gerarEncomenda, metaDaSemana, cumpriramACota } from './regras.js';
+import { diaDaSemana } from './tempo.js';
 
 // ---------------------------------------------------------------------------
 // O reducer. Evento -> mutacao do mundo. Unico lugar do motor que altera estado.
@@ -92,7 +93,10 @@ function fecharFeira(mundo, ev) {
   const meta = mundo.vila?.meta;
   if (!meta || meta.concluida) return;
   const gente = cumpriramACota(mundo);
-  if (gente.length < FEIRA.pessoasMin) return;
+  // Domingo e o dia do perdao: se a semana inteira so apareceu uma pessoa (ou
+  // so o Pipo), a feira acontece assim mesmo. Nos outros seis dias ela espera.
+  const minimo = FEIRA.sozinhoNoDomingo && diaDaSemana(mundo) === 0 ? 1 : FEIRA.pessoasMin;
+  if (gente.length < minimo) return;
   meta.concluida = true;
   mundo.vila.festaAte = (mundo.agora ?? 0) + FEIRA.festaDias * 86400e3;
   for (const id of gente) {
@@ -101,7 +105,9 @@ function fecharFeira(mundo, ev) {
   }
   mundo.comuns.harmonia = limita(mundo.comuns.harmonia + FEIRA.harmonia, 0, CONFIG.comumMax);
   const nomes = gente.map((id) => j(mundo, id)?.nome ?? id).join(' e ');
-  const texto = `🎪 A Feira da Vila aconteceu! ${nomes} fecharam a meta de ${meta.texto}. +${FEIRA.premio} G pra cada um e ${FEIRA.festaDias} dias de festa: tudo cresce mais rápido.`;
+  const texto = gente.length === 1
+    ? `🎪 A Feira da Vila aconteceu, e ${nomes} segurou sozinho. +${FEIRA.premio} G e ${FEIRA.festaDias} dias de festa pra vila. Semana que vem tem outra — é mais bonito em dois.`
+    : `🎪 A Feira da Vila aconteceu! ${nomes} fecharam a meta de ${meta.texto}. +${FEIRA.premio} G pra cada um e ${FEIRA.festaDias} dias de festa: tudo cresce mais rápido.`;
   mundo.destino.marcos.push({ tick: mundo.tick, texto });
   mundo.feed.push({ seq: ev.seq, tick: mundo.tick, tipo: 'FEIRA_FECHOU', ator: null, texto, comuns: null, ref: {} });
   while (mundo.feed.length > CONFIG.feedMax) mundo.feed.shift();

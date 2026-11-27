@@ -668,5 +668,25 @@ await teste('a Feira recomeca na segunda seguinte, e o log reproduz igual', () =
   igual(m2.hash, m.hash, 'outra maquina chega no mesmo mundo');
 });
 
+await teste('no domingo a Feira acontece mesmo com uma pessoa so; nos outros dias, nao', () => {
+  // quarta-feira: uma pessoa so nao fecha
+  const m = vilaCom('Ana', 'Bia');
+  m.executar({ id: 'q1', tipo: 'PASSAR_DIA', data: '2026-11-25' });
+  m.mundo.vila.meta.feito.ana = m.mundo.vila.meta.cota;
+  manda(m, { tipo: 'ABRACAR', por: 'ana', para: 'bia' });
+  igual(m.mundo.vila.meta.concluida, false, 'quarta: a feira espera gente');
+
+  // domingo da mesma semana: a vila nao passa em branco
+  const d = vilaCom('Ana', 'Bia');
+  d.executar({ id: 'd1', tipo: 'PASSAR_DIA', data: '2026-11-29' }); // domingo
+  d.mundo.vila.meta.feito.ana = d.mundo.vila.meta.cota;
+  const antes = d.mundo.jogadores.ana.inventario.moedas;
+  manda(d, { tipo: 'ABRACAR', por: 'ana', para: 'bia' });
+  igual(d.mundo.vila.meta.concluida, true, 'domingo: fecha sozinha');
+  igual(d.mundo.jogadores.ana.inventario.moedas, antes + FEIRA.premio, 'quem cumpriu leva');
+  igual(d.mundo.jogadores.bia.inventario.moedas, 30, 'quem nao cumpriu nao leva');
+  ok(d.mundo.feed.some((l) => l.tipo === 'FEIRA_FECHOU' && /segurou sozinho/.test(l.texto)), 'o mural conta que foi sozinho');
+});
+
 console.log(`\n${passou} passaram, ${falhou} falharam\n`);
 process.exit(falhou ? 1 : 0);

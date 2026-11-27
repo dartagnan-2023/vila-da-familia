@@ -183,7 +183,8 @@ export const METAS = [
 
 export const FEIRA = {
   desde: '2026-11-09',  // antes disto a Feira nao existia: o passado fica como estava
-  pessoasMin: 2,      // duas pessoas bastam: o Pipo segura uma ponta, falta uma de carne e osso
+  pessoasMin: 2,
+  sozinhoNoDomingo: true,  // domingo sem ninguem: o Pipo fecha pra vila nao passar em branco      // duas pessoas bastam: o Pipo segura uma ponta, falta uma de carne e osso
   premio: 60,         // moedas para CADA um que cumpriu a cota
   harmonia: 12,
   festaDias: 3,       // e a vila inteira cresce mais rapido por 3 dias

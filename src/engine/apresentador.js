@@ -237,7 +237,7 @@ function feiraDaVila(mundo, eu) {
     chamada: meta.concluida
       ? 'A feira já aconteceu esta semana. Segunda tem outra.'
       : meuFeito >= meta.cota
-        ? `Você já fez a sua parte. Falta ${FEIRA.pessoasMin - prontos.length} pessoa(s) da família.`
+        ? `Você já fez a sua parte. Falta ${Math.max(1, FEIRA.pessoasMin - prontos.length)} pessoa(s) — e se ninguém vier, no domingo acontece do mesmo jeito.`
         : `Faltam ${meta.cota - meuFeito} ${meta.unidade} pra você fechar a sua parte.`,
   };
 }
