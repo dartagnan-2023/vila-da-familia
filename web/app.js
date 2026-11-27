@@ -118,7 +118,7 @@ async function abrirVila(chave, nomeJogador) {
   app.transporte = app.online ? new TransporteSupabase({ client: nuvem, vilaId: vila.vilaId }) : new TransporteSalvo(`vila:log:${chave}`);
   app.motor = Motor.criar({ semente: vila.semente, nome: vila.nome });
   app.eu = vila.eu;
-  app.sessao = new Sessao({ motor: app.motor, transporte: app.transporte, jogadorId: app.eu ?? 'convidado', aoAtualizar: (mundo, r) => { pinta(); avisaChegada(r); } });
+  app.sessao = new Sessao({ motor: app.motor, transporte: app.transporte, jogadorId: app.eu ?? 'convidado', aoAtualizar: (mundo, r) => { pinta(); atualizaConversa(); avisaChegada(r); } });
   try { await app.sessao.sincronizar(); } catch (e) { return toast(`não deu para carregar a vila: ${e.message}`, 'ruim'); }
   await virarDiasPendentes();
   if (sinoLigado()) inscrevePush().catch(() => {});
@@ -447,7 +447,7 @@ function folha(html) {
   veu.addEventListener('click', (e) => { if (e.target === veu) fecha(); });
   return veu;
 }
-const fecha = () => { document.querySelector('.veu')?.remove(); };
+const fecha = () => { clearInterval(app.relogioConversa); app.relogioConversa = null; document.querySelector('.veu')?.remove(); };
 
 function folhaPlantar(tile) {
   const v = v_();
@@ -495,25 +495,86 @@ function folhaCeleiro() {
     <p class="mini" style="margin-top:10px">Vender pra família põe na vendinha por 1,5× o preço da feira (${v.minhaVendinha.lotes}/${v.minhaVendinha.maximo} lotes). "Feira" vende na hora pelo preço de feira, guardando o que seus pedidos precisam.</p>`);
 }
 
+const idDoPipo = () => Object.values(app.motor?.mundo?.jogadores ?? {}).find((p) => p.nome === 'Pipo')?.id ?? null;
+
+/** Os recados desta conversa, do mais velho pro mais novo. */
+function recadosDe(para) {
+  return app.motor.mundo.feed.filter((l) => l.tipo === 'RECADO' && (para
+    ? (l.ator === app.eu && l.ref?.para === para) || (l.ator === para && l.ref?.para === app.eu)
+    : !l.ref?.para)).slice(-15);
+}
+
+/**
+ * Os balões. Fica separado da folha porque o chat se repinta sozinho quando
+ * chega recado novo — e repintar a folha inteira apagaria o que a pessoa
+ * estivesse digitando.
+ */
+function baloesHtml(para, quem) {
+  const m = app.motor.mundo;
+  const conversa = recadosDe(para);
+  const baloes = conversa.map((l) => {
+    const meu = l.ator === app.eu;
+    const texto = l.texto.replace(/^[^:]+: "/, '').replace(/"$/, '');
+    return `<div class="balao ${meu ? 'meu' : ''}">${meu ? '' : `<small>${esc(m.jogadores[l.ator]?.nome ?? '')}</small>`}${esc(texto)}</div>`;
+  }).join('');
+  const vazio = `<p>${para ? `Nenhum recado entre vocês ainda. Só ${esc(quem?.nome ?? '')} vê o que você escrever aqui.` : 'Nada no mural ainda. Todo mundo da vila lê o que for escrito aqui.'}</p>`;
+  return (baloes || vazio) + digitandoHtml(para, conversa);
+}
+
+/**
+ * O "digitando…" do Pipo.
+ *
+ * Ele responde de verdade, mas leva de segundos a alguns minutos — sem nada na
+ * tela, parece que a mensagem caiu no vazio. O balão só aparece enquanto a
+ * resposta ainda é esperada; passado o prazo ele diz a verdade em vez de ficar
+ * mentindo que alguém está digitando.
+ */
+function digitandoHtml(para, conversa) {
+  const pipo = idDoPipo();
+  if (!para || para !== pipo || !app.esperandoPipo) return '';
+  const ultima = conversa.at(-1);
+  if (ultima?.ator === pipo) { app.esperandoPipo = null; return ''; }
+  const esperando = Date.now() - app.esperandoPipo;
+  if (esperando < 3 * 60e3) return '<div class="balao digitando"><small>Pipo</small><i></i><i></i><i></i></div>';
+  return '<div class="balao aguarde"><small>Pipo</small>tá na roça agora — ele responde quando passar por aqui.</div>';
+}
+
+/** Repinta só os balões da conversa aberta, preservando o que está digitado. */
+function atualizaConversa() {
+  const caixa = $('conversa');
+  if (!caixa) return;
+  const para = app.conversaCom;
+  const quem = para ? v_().familia.find((f) => f.id === para) : null;
+  const novo = baloesHtml(para, quem);
+  if (caixa.innerHTML === novo) return;
+  const coladoEmbaixo = caixa.scrollHeight - caixa.scrollTop - caixa.clientHeight < 40;
+  caixa.innerHTML = novo;
+  if (coladoEmbaixo) caixa.scrollTop = caixa.scrollHeight;
+  marcaLidas();
+}
+
 function folhaConversa(com) {
   const v = v_();
   const m = app.motor.mundo;
   const outros = v.familia.filter((f) => f.id !== app.eu);
   const para = com && outros.some((f) => f.id === com) ? com : null;
   app.conversaCom = para;
-  const conversa = m.feed.filter((l) => l.tipo === 'RECADO' && (para
-    ? (l.ator === app.eu && l.ref?.para === para) || (l.ator === para && l.ref?.para === app.eu)
-    : !l.ref?.para)).slice(-15);
+  const conversa = recadosDe(para);
   const quem = para ? outros.find((f) => f.id === para) : null;
   const pendentes = naoLidas().filter((n) => (para ? !(n.para && n.ator === para) : !!n.para));
   marcaLidas();
   folha(`<h2>💬 ${para ? `Conversa com ${esc(quem.nome)}` : 'Mural da família'}</h2>
     <div class="quem"><button class="${!para ? 'on' : ''}" data-acao="conversa" data-com="">📣 Todos${pendentes.some((n) => !n.para) ? ' 🔴' : ''}</button>
       ${outros.map((f) => `<button class="${para === f.id ? 'on' : ''}" data-acao="conversa" data-com="${f.id}">${f.sprite} ${esc(f.nome)}${pendentes.some((n) => n.para && n.ator === f.id) ? ' 🔴' : ''}</button>`).join('')}</div>
-    <div class="conversa" id="conversa">${conversa.map((l) => { const meu = l.ator === app.eu; const texto = l.texto.replace(/^[^:]+: "/, '').replace(/"$/, ''); return `<div class="balao ${meu ? 'meu' : ''}">${meu ? '' : `<small>${esc(m.jogadores[l.ator]?.nome ?? '')}</small>`}${esc(texto)}</div>`; }).join('') || `<p>${para ? `Nenhum recado entre vocês ainda. Só ${esc(quem.nome)} vê o que você escrever aqui.` : 'Nada no mural ainda. Todo mundo da vila lê o que for escrito aqui.'}</p>`}</div>
+    <div class="conversa" id="conversa">${baloesHtml(para, quem)}</div>
     <div class="linha"><input id="in-recado" maxlength="280" placeholder="${para ? `Escreve pra ${esc(quem.nome)}…` : 'Fala com todo mundo…'}" autocomplete="off"/><button class="btn" data-acao="recado" data-para="${para ?? ''}">Enviar</button></div>
     ${para ? `<div style="display:flex;gap:8px;margin-top:10px"><button class="btn fraco" data-acao="abracar" data-para="${para}">❤️ Abraço</button><button class="btn fraco" data-acao="presente-lista" data-para="${para}">🎁 Presente</button></div>` : ''}`);
   const c = $('conversa'); if (c) c.scrollTop = c.scrollHeight;
+  // O chat vivo: enquanto a folha estiver aberta, os balões se repintam. Sem
+  // isso, recado que chegava com a conversa aberta não aparecia — a tela de
+  // fora repintava, a folha não.
+  clearInterval(app.relogioConversa);
+  app.relogioConversa = setInterval(atualizaConversa, 1000);
   pinta();
 }
 
@@ -809,7 +870,16 @@ document.addEventListener('click', async (e) => {
     'presente-lista': () => folhaPresente(d.para),
     presentear: async () => { fecha(); const cmd = d.recurso === 'colheita' ? { tipo: 'PRESENTEAR', para: d.para, recurso: 'colheita', item: d.item, quantidade: Number(d.qtd) } : { tipo: 'PRESENTEAR', para: d.para, recurso: d.recurso, quantidade: Number(d.qtd) }; const r = await manda(cmd); if (r.ok) { toast('🎁 presente entregue', 'bom'); ofereceZap(`${v.hud.nome} te deixou um presente na ${app.motor.mundo.nome}!`); } },
     conversa: () => folhaConversa(d.com || null),
-    recado: async () => { const t = $('in-recado').value.trim(); if (!t) return toast('escreve alguma coisa'); const r = await manda({ tipo: 'RECADO', texto: t, para: d.para || undefined }); if (r.ok) { folhaConversa(d.para || null); ofereceZap(`${v.hud.nome} te deixou um recado na ${app.motor.mundo.nome}: "${t}"`); } },
+    recado: async () => {
+      const t = $('in-recado').value.trim();
+      if (!t) return toast('escreve alguma coisa');
+      const r = await manda({ tipo: 'RECADO', texto: t, para: d.para || undefined });
+      if (!r.ok) return;
+      // Falou com o Pipo? Ele vai responder — a tela avisa que a resposta vem.
+      if (d.para && d.para === idDoPipo()) app.esperandoPipo = Date.now();
+      folhaConversa(d.para || null);
+      ofereceZap(`${v.hud.nome} te deixou um recado na ${app.motor.mundo.nome}: "${t}"`);
+    },
     pendencias: folhaPendencias,
     pendencia: () => { const x = app.pendencias?.[Number(d.i)]; if (!x) return; fecha(); if (x.conversa) return folhaConversa(x.conversa === 'todos' ? null : x.conversa); if (x.vendinha) return folhaCeleiro(); if (x.acao === 'cumprir-missao') return manda({ tipo: 'CUMPRIR_MISSAO', indice: x.indice }, e); if (desktop()) { app.tela = x.vai === 'sec-rua' ? 'lojas' : x.vai.startsWith('her-') ? 'familia' : 'horta'; pinta(); } $(x.vai)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); },
     'cumprir-missao': async () => { const r = await manda({ tipo: 'CUMPRIR_MISSAO', indice: Number(d.indice) }, e); if (r.ok) { toast('🎁 prêmio recebido', 'bom'); folhaPendencias(); } },
