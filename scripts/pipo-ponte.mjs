@@ -40,6 +40,10 @@ const minutos = Number(opcao('minutos', 50));
 if (!chave) { console.error('uso: npm run pipo:ponte -- VILA-XXXXX-XXXXX [--minutos 50] [--seco]'); process.exit(1); }
 
 const lido = () => { try { return JSON.parse(readFileSync(ARQ, 'utf-8')); } catch { return {}; } };
+// O que ele ja disse pra cada um. Sem isso ele se repete e vira robo na hora.
+const DITO = new URL('../.pipo-dito.json', import.meta.url);
+const leDito = () => { try { return JSON.parse(readFileSync(DITO, 'utf-8')); } catch { return {}; } };
+const gravaDito = (o) => { if (seco) return; try { writeFileSync(DITO, JSON.stringify(o, null, 2)); } catch {} };
 // No ensaio nada e marcado como lido: senao o teste engolia a mensagem de verdade.
 const grava = (o) => { if (seco) return; try { writeFileSync(ARQ, JSON.stringify(o, null, 2)); } catch {} };
 const anota = (o) => { try { appendFileSync(CAIXA, JSON.stringify({ ...o, em: new Date().toISOString() }) + '\n'); } catch {} };
@@ -57,7 +61,7 @@ const ELOGIO = /\b(top|legal|massa|bacana|show|boa|mandou bem|muito bom|otimo|[�
 const AGRADECIMENTO = /\b(valeu|obrigad|brigad|vlw|thanks)\b/i;
 const QUEFAZER = /\b(o que (tem|fazer|rola|manda|vc me conta|voc[êe] me conta)|que fa[çc]o|tem o que|novidade|e a[ií])\b/i;
 
-const sorteia = (lista, semente) => lista[Math.abs(semente) % lista.length];
+const sorteia = (lista, semente) => lista[Math.abs(Math.trunc(semente)) % lista.length];
 
 /**
  * A coisa mais útil pra essa pessoa fazer agora, em uma frase.
@@ -85,12 +89,17 @@ function oQueFazer(m, p) {
   return null;
 }
 
-/** A resposta pronta — ou null, que quer dizer "isso aqui é pra gente". */
-function responder(m, p, texto) {
+/**
+ * A resposta pronta — ou null, que quer dizer "isso aqui é pra gente".
+ * `giro` é usado quando a primeira escolha saiu igual à última que ele disse:
+ * gira a frase até sair diferente.
+ */
+function responder(m, p, texto, giro = 0) {
   const t = texto.trim();
-  const n = t.length + t.charCodeAt(0);
+  const n = t.length + t.charCodeAt(0) + giro;
   const faca = oQueFazer(m, p);
   const nv = nivelDe(p.xp ?? 0);
+  const denovo = giro > 0;
 
   // Reclamação e ideia sobem sempre, mesmo vindo embrulhadas num elogio.
   if (RECLAMACAO.test(t) || IDEIA.test(t)) return null;
@@ -100,13 +109,15 @@ function responder(m, p, texto) {
       : `Tá tudo em dia por aqui, ${p.nome.split(' ')[0]} — horta plantada, vila em ordem. Se tu achar que tá vazio demais, me fala que eu levo adiante.`;
   }
   if (SAUDACAO.test(t)) {
-    const ola = sorteia([`Suave, ${p.nome.split(' ')[0]}!`, `Eae! Tô por aqui.`, `Opa! Firme.`], n);
+    const ola = denovo
+      ? sorteia(['Falei agora há pouco, mas segue valendo:', 'De novo eu, hein.', 'Tô aqui ainda —'], n)
+      : sorteia([`Suave, ${p.nome.split(' ')[0]}!`, `Eae! Tô por aqui.`, `Opa! Firme.`, `Salve!`, `Tamo aí.`], n);
     return faca ? `${ola} ${faca.charAt(0).toUpperCase()}${faca.slice(1)}.` : `${ola} Vila em ordem, nível ${nv} e tudo plantado.`;
   }
-  if (AGRADECIMENTO.test(t)) return sorteia(['Tamo junto.', 'De nada, vizinho.', 'Precisando, grita.'], n);
+  if (AGRADECIMENTO.test(t)) return sorteia(['Tamo junto.', 'De nada, vizinho.', 'Precisando, grita.', 'Tranquilo.'], n);
   if (ELOGIO.test(t)) {
-    const fim = faca ? ` Oh, ${faca}.` : '';
-    return `${sorteia(['Valeu!', 'Boa!', 'Aê!'], n)}${fim}`;
+    const fim = faca && !denovo ? ` Oh, ${faca}.` : '';
+    return `${sorteia(['Valeu!', 'Boa!', 'Aê!', 'Massa.'], n)}${fim}`;
   }
   return null;   // não sei responder isso: é pra gente de verdade
 }
@@ -147,16 +158,23 @@ for (;;) {
     desde = ultimaOrdem;
     grava({ ...estado, [chave]: desde });
     const subir = [];
+    const dito = leDito();
     for (const n of novos) {
       // Reação sem texto não dá o que responder; reação COM texto é ouro e sobe.
-      const resposta = n.sentimento ? null : responder(m, n.quem, n.texto);
+      let resposta = n.sentimento ? null : responder(m, n.quem, n.texto);
+      // "Falou a mesma coisa duas vezes!?" — gira a frase até sair diferente.
+      for (let giro = 1; resposta && resposta === dito[n.quem.id] && giro <= 4; giro++) {
+        resposta = responder(m, n.quem, n.texto, giro);
+      }
       if (resposta && n.praMim) {
+        dito[n.quem.id] = resposta;
         console.log(`  ⚡ ${n.quem.nome}: "${n.texto}"\n     → ${resposta}`);
         if (!seco) await enviar(vila, motor, { tipo: 'RECADO', texto: resposta, para: n.quem.id, por: eu.id, data: new Date().toISOString().slice(0, 10) });
       } else {
         subir.push(n);
       }
     }
+    gravaDito(dito);
     if (subir.length) {
       console.log(`\n📬 ISSO AQUI É PRA VOCÊ (${subir.length}):\n`);
       for (const n of subir) {
