@@ -26,6 +26,7 @@ const ESTADO = new URL('../.pipo-avisos.json', import.meta.url);
 const JOGO = 'https://dartagnan-2023.github.io/vila-da-familia/web/';
 const HORA = 3600e3, DIA = 24 * HORA;
 const SILENCIO = 6 * HORA;   // ninguém merece dois toques na mesma manhã
+const URGENTE = 90 * 60e3;   // dinheiro na mesa pode furar um silêncio curto
 
 const args = process.argv.slice(2);
 const chave = args.find((a) => a.startsWith('VILA-'))?.toUpperCase();
@@ -65,13 +66,31 @@ function motivoPara(mundo, p, log, agora) {
   // já fez a parte dele. Duas semanas ficou 1/2 porque ninguém soube.
   const f = v.feira;
   if (f && !f.concluida && !f.euPronto && f.pessoas >= f.pessoasMin - 1) {
-    return { tag: 'feira', titulo: `${p.nome}, falta só você 🎪`,
+    return { tag: 'feira', espera: 2 * HORA, titulo: `${p.nome}, falta só você 🎪`,
       corpo: `A Feira da Vila fecha hoje se você ${f.texto}. Faltam ${f.meuFalta} ${f.unidade} — o Pipo já fez a parte dele. Rende ${f.premio} G pra cada um e deixa a vila em festa.` };
   }
 
   // 1. Dinheiro na mesa: encomenda fechada esperando só o toque de entregar.
   const pronta = v.encomendas.find((e) => e.pronta);
-  if (pronta) return { tag: 'encomenda', titulo: `${p.nome}, tem dinheiro parado 🪙`, corpo: `A encomenda d${pronta.cliente.startsWith('a ') ? '' : 'o '}${pronta.cliente.replace(/^a /, 'a ')} está fechada: ${pronta.moedas} G e ${pronta.xp} XP esperando você entregar.` };
+  if (pronta) return { tag: 'encomenda', espera: URGENTE, titulo: `${p.nome}, tem dinheiro parado 🪙`, corpo: `A encomenda d${pronta.cliente.startsWith('a ') ? '' : 'o '}${pronta.cliente.replace(/^a /, 'a ')} está fechada: ${pronta.moedas} G e ${pronta.xp} XP esperando você entregar.` };
+
+  // 1b. A máquina parada cheia de coisa pronta. Agora que existe FILA, dá pra
+  // empilhar cinco e sair — e foi exatamente o que o Leandro fez: deixou 5
+  // farinha prontas e foi embora. O produto está feito, só falta um toque, e
+  // muitas vezes é esse toque que destrava uma encomenda inteira. Sem este
+  // aviso, a fila resolve o tédio de ficar clicando e cria um novo: esquecer.
+  const paradas = v.minhaHerdade.maquinas.filter((m) => m.quantosProntos > 0);
+  if (paradas.length) {
+    const total = paradas.reduce((s, m) => s + m.quantosProntos, 0);
+    const onde = paradas.map((m) => `${m.quantosProntos}x no ${m.nome.toLowerCase()}`).join(' e ');
+    // O que isso destrava: encomenda que só espera o que já está pronto ali.
+    const prontosPor = {};
+    for (const m of paradas) for (const x of m.fila) if (x.pronto) prontosPor[x.chave] = (prontosPor[x.chave] ?? 0) + 1;
+    const destrava = v.encomendas.find((e) => !e.pronta && e.itens.every((i) => i.ok || i.tenho + (prontosPor[i.chave] ?? 0) >= i.qtd));
+    const art = (c) => (/^a /.test(c) ? '' : 'o ');
+    return { tag: 'maquina', espera: URGENTE, titulo: `${total} pronto${total > 1 ? 's' : ''} esperando você 🫓`,
+      corpo: `${onde} — parado${total > 1 ? 's' : ''}, sem render nada e com a máquina trancada.${destrava ? ` Pega e a encomenda d${art(destrava.cliente)}${destrava.cliente} fecha valendo ${destrava.moedas} G.` : ' Um toque guarda no celeiro e libera a fila.'}` };
+  }
 
   // 2. Alguém cuidou da horta dela enquanto ela não estava. É o jogo
   // funcionando — ela tem que saber, senão a gentileza passa em branco.
@@ -98,7 +117,7 @@ function motivoPara(mundo, p, log, agora) {
 
   // 4. A horta dela parou e só ela pode destravar.
   const sos = her.tiles.filter((t) => t?.problema).length;
-  if (sos) return { tag: 'sos', titulo: `${p.nome}, sua horta pediu socorro 💧`, corpo: `${sos} planta${sos > 1 ? 's pararam' : ' parou'} de crescer esperando você. É um toque pra resolver.` };
+  if (sos) return { tag: 'sos', espera: 3 * HORA, titulo: `${p.nome}, sua horta pediu socorro 💧`, corpo: `${sos} planta${sos > 1 ? 's pararam' : ' parou'} de crescer esperando você. É um toque pra resolver.` };
 
   const madura = v.minhaHerdade.canteiros.filter((c) => c.pronto).length;
   if (madura >= 3) return { tag: 'colher', titulo: `${madura} canteiros prontos 🌾`, corpo: 'Sua horta está cheia e parada. Colhe e planta de novo — leva um minuto.' };
@@ -142,15 +161,21 @@ for (const { jogador, inscricao } of inscritos) {
   if (!motivo) { console.log(`· ${p.nome}: nada urgente`); continue; }
 
   const ultimo = visto[`${chave}:${jogador}`] ?? {};
-  if (!manual && agora - (ultimo.em ?? 0) < SILENCIO) { console.log(`· ${p.nome}: calado (avisei há ${Math.round((agora - ultimo.em) / 60000)} min)`); continue; }
-  if (!manual && ultimo.tag === motivo.tag && agora - (ultimo.em ?? 0) < DIA) { console.log(`· ${p.nome}: já avisei isso hoje (${motivo.tag})`); continue; }
+  // Silêncio por peso: um "colher quando der" espera 6h, uma encomenda fechada
+  // fura em 90 min. Antes era um número só, e um recado que ele já tinha lido
+  // calava o aviso que importava pelas seis horas seguintes.
+  const espera = motivo.espera ?? SILENCIO;
+  if (!manual && agora - (ultimo.em ?? 0) < espera) { console.log(`· ${p.nome}: calado (avisei há ${Math.round((agora - ultimo.em) / 60000)} min, ${motivo.tag} espera ${Math.round(espera / 60000)})`); continue; }
+  // E o que não se repete é a NOTÍCIA, não a etiqueta: texto igual é spam,
+  // texto diferente é novidade.
+  if (!manual && ultimo.corpo === motivo.corpo && agora - (ultimo.em ?? 0) < DIA) { console.log(`· ${p.nome}: já avisei exatamente isso hoje (${motivo.tag})`); continue; }
 
   console.log(`→ ${p.nome} [${motivo.tag}]: ${motivo.titulo} — ${motivo.corpo}`);
   if (ensaio) continue;
 
   try {
     await webpush.sendNotification(inscricao, JSON.stringify({ ...motivo, url: `${JOGO}?chave=${chave}` }));
-    visto[`${chave}:${jogador}`] = { em: agora, tag: motivo.tag };
+    visto[`${chave}:${jogador}`] = { em: agora, tag: motivo.tag, corpo: motivo.corpo };
     mandados++;
   } catch (e) {
     // 404/410 = desinstalou ou limpou o navegador. Sai da lista sem drama.
