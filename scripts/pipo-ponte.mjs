@@ -71,13 +71,23 @@ const sorteia = (lista, semente) => lista[Math.abs(Math.trunc(semente)) % lista.
  * Sai dos números de verdade — é isso que separa "resposta pronta" de
  * "resposta burra". A mesma leitura que o aviso do celular usa.
  */
+/** Os clientes vem com artigo no nome ("a Igreja"): "de a Igreja" nao e gente. */
+function de(cliente) {
+  const c = String(cliente ?? '');
+  if (/^a /i.test(c)) return `da ${c.slice(2)}`;
+  if (/^o /i.test(c)) return `do ${c.slice(2)}`;
+  if (/^as /i.test(c)) return `das ${c.slice(3)}`;
+  if (/^os /i.test(c)) return `dos ${c.slice(3)}`;
+  return `de ${c}`;
+}
+
 function oQueFazer(m, p) {
   const v = visao(m, p.id);
   const her = m.herdades[p.herdade];
   const f = v.feira;
   if (f && !f.concluida && !f.euPronto) return `a Feira fecha se tu ${f.texto} — faltam ${f.meuFalta} ${f.unidade} pra tua parte`;
   const pronta = v.encomendas.find((e) => e.pronta);
-  if (pronta) return `tem encomenda fechada esperando: ${pronta.moedas} G de ${pronta.cliente}`;
+  if (pronta) return `tem encomenda fechada esperando: ${pronta.moedas} G ${de(pronta.cliente)}`;
   const sos = her.tiles.filter((t) => t?.problema).length;
   if (sos) return `${sos} planta tua parou pedindo socorro`;
   const maduras = v.minhaHerdade.canteiros.filter((c) => c.pronto).length;
@@ -88,7 +98,7 @@ function oQueFazer(m, p) {
   const ajuda = v.pedidosDeAjuda[0];
   if (ajuda) return `a horta d${ajuda.dono ? 'e ' + (m.jogadores[ajuda.dono]?.nome ?? 'alguém') : 'e alguém'} tá pedindo socorro`;
   const falta = v.encomendas[0]?.itens.find((i) => !i.ok);
-  if (falta) return `a encomenda de ${v.encomendas[0].cliente} precisa de ${falta.qtd - falta.tenho} ${falta.nome.toLowerCase()}`;
+  if (falta) return `a encomenda ${de(v.encomendas[0].cliente)} precisa de ${falta.qtd - falta.tenho} ${falta.nome.toLowerCase()}`;
   return null;
 }
 
