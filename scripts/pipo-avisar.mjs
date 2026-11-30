@@ -87,9 +87,30 @@ function motivoPara(mundo, p, log, agora) {
     const prontosPor = {};
     for (const m of paradas) for (const x of m.fila) if (x.pronto) prontosPor[x.chave] = (prontosPor[x.chave] ?? 0) + 1;
     const destrava = v.encomendas.find((e) => !e.pronta && e.itens.every((i) => i.ok || i.tenho + (prontosPor[i.chave] ?? 0) >= i.qtd));
-    const art = (c) => (/^a /.test(c) ? '' : 'o ');
+
+    // Se nao fecha nada, diz qual fica MAIS PERTO e quanto falta. Tinha ficado
+    // em "um toque guarda no celeiro" — honesto e inutil, o proprio spam que
+    // este arquivo promete nao mandar. A Igreja estava a UMA farinha de 170 G
+    // e o aviso nao contava. So entram encomendas que o que esta pronto ajuda
+    // de verdade: dizer "pega as 5 farinha e falta 1 bolo" nao faz sentido.
+    const sobra = (e, i) => Math.max(0, i.qtd - i.tenho - (prontosPor[i.chave] ?? 0));
+    const quase = v.encomendas
+      .filter((e) => !e.pronta && e.itens.some((i) => !i.ok && (prontosPor[i.chave] ?? 0) > 0))
+      .map((e) => ({ e, falta: e.itens.reduce((t, i) => t + sobra(e, i), 0) }))
+      .filter((x) => x.falta > 0)
+      .sort((a, b) => a.falta - b.falta || b.e.moedas - a.e.moedas)[0];
+
+    const de = (c) => (/^a /i.test(c) ? `da ${c.slice(2)}` : /^o /i.test(c) ? `do ${c.slice(2)}` : `de ${c}`);
+    let remate = ' Um toque guarda no celeiro e libera a fila.';
+    if (destrava) {
+      remate = ` Pega e a encomenda ${de(destrava.cliente)} fecha valendo ${destrava.moedas} G.`;
+    } else if (quase) {
+      const resto = quase.e.itens.filter((i) => sobra(quase.e, i) > 0)
+        .map((i) => `${sobra(quase.e, i)} ${i.nome.toLowerCase()}`).join(' e ');
+      remate = ` Pega e a encomenda ${de(quase.e.cliente)} fica a ${resto} de fechar ${quase.e.moedas} G.`;
+    }
     return { tag: 'maquina', espera: URGENTE, titulo: `${total} pronto${total > 1 ? 's' : ''} esperando você 🫓`,
-      corpo: `${onde} — parado${total > 1 ? 's' : ''}, sem render nada e com a máquina trancada.${destrava ? ` Pega e a encomenda d${art(destrava.cliente)}${destrava.cliente} fecha valendo ${destrava.moedas} G.` : ' Um toque guarda no celeiro e libera a fila.'}` };
+      corpo: `${onde} — parado${total > 1 ? 's' : ''}, sem render nada e com a máquina trancada.${remate}` };
   }
 
   // 2. Alguém cuidou da horta dela enquanto ela não estava. É o jogo
