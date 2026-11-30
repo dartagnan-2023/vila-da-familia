@@ -186,15 +186,19 @@ await teste('moinho e forno: trigo vira farinha vira pao, com fila e tempo', () 
   ok(manda(m, { tipo: 'CONSTRUIR', por: 'ana', construcao: 'moinho' }).ok);
   ok(manda(m, { tipo: 'PRODUZIR', por: 'ana', produto: 'farinha' }).ok);
   igual(m.mundo.jogadores.ana.colheita.trigo, 2, 'gastou 2 trigo');
-  let r = manda(m, { tipo: 'PRODUZIR', por: 'ana', produto: 'farinha' });
-  ok(!r.ok && /ocupado/.test(r.erro), r.erro);
-  r = manda(m, { tipo: 'RECOLHER', por: 'ana', maquina: 'moinho' });
+  // A fila: o segundo serviço não é mais recusado, entra atrás do primeiro.
+  ok(manda(m, { tipo: 'PRODUZIR', por: 'ana', produto: 'farinha' }).ok, 'o segundo entra na fila');
+  igual(m.mundo.jogadores.ana.colheita.trigo ?? 0, 0, 'ja pagou o trigo dos dois');
+  let r = manda(m, { tipo: 'RECOLHER', por: 'ana', maquina: 'moinho' });
   ok(!r.ok && /pronto em/.test(r.erro), r.erro);
   ok(/Farinha em/.test(visao(m.mundo, 'ana').minhaHerdade.maquinas[0].rotulo));
   espera(m, 3 * MIN);
+  // O segundo só começou quando o primeiro acabou: aos 3 min sai um só.
   ok(manda(m, { tipo: 'RECOLHER', por: 'ana', maquina: 'moinho' }).ok);
-  igual(m.mundo.jogadores.ana.colheita.farinha, 1);
-  manda(m, { tipo: 'PRODUZIR', por: 'ana', produto: 'farinha' }); espera(m, 3 * MIN); manda(m, { tipo: 'RECOLHER', por: 'ana', maquina: 'moinho' });
+  igual(m.mundo.jogadores.ana.colheita.farinha, 1, 'o de tras ainda esta no forno');
+  espera(m, 3 * MIN);
+  ok(manda(m, { tipo: 'RECOLHER', por: 'ana', maquina: 'moinho' }).ok, 'o segundo saiu sozinho, sem precisar reiniciar');
+  igual(m.mundo.jogadores.ana.colheita.farinha, 2);
   ok(manda(m, { tipo: 'CONSTRUIR', por: 'ana', construcao: 'forno' }).ok);
   ok(manda(m, { tipo: 'PRODUZIR', por: 'ana', produto: 'pao' }).ok);
   espera(m, 5 * MIN);
@@ -686,6 +690,29 @@ await teste('no domingo a Feira acontece mesmo com uma pessoa so; nos outros dia
   igual(d.mundo.jogadores.ana.inventario.moedas, antes + FEIRA.premio, 'quem cumpriu leva');
   igual(d.mundo.jogadores.bia.inventario.moedas, 30, 'quem nao cumpriu nao leva');
   ok(d.mundo.feed.some((l) => l.tipo === 'FEIRA_FECHOU' && /segurou sozinho/.test(l.texto)), 'o mural conta que foi sozinho');
+});
+
+await teste('a fila da maquina: empilha varios e pega tudo de uma vez', () => {
+  const m = vilaCom('Ana');
+  daXp(m, 'ana', xpParaNivel(5));
+  m.mundo.jogadores.ana.inventario = { madeira: 40, pedra: 10, moedas: 200 };
+  m.mundo.jogadores.ana.colheita = { trigo: 40 };
+  manda(m, { tipo: 'CONSTRUIR', por: 'ana', construcao: 'moinho' });
+
+  for (let i = 0; i < 5; i++) ok(manda(m, { tipo: 'PRODUZIR', por: 'ana', produto: 'farinha' }).ok, `cabe o ${i + 1}o`);
+  const cheia = manda(m, { tipo: 'PRODUZIR', por: 'ana', produto: 'farinha' });
+  ok(!cheia.ok && /fila do moinho está cheia/.test(cheia.erro), cheia.erro);
+  igual(m.mundo.jogadores.ana.colheita.trigo, 30, 'pagou o trigo dos cinco na hora');
+
+  // 15 minutos depois (5 x 3 min) os cinco estao prontos — sem um toque sequer
+  // no meio do caminho, que era exatamente a reclamacao.
+  espera(m, 15 * MIN);
+  const r = manda(m, { tipo: 'RECOLHER', por: 'ana', maquina: 'moinho' });
+  ok(r.ok);
+  igual(m.mundo.jogadores.ana.colheita.farinha, 5, 'as cinco de uma vez');
+  ok(/5x farinha/.test(r.eventos[0].texto), r.eventos[0].texto);
+  igual(m.mundo.jogadores.ana.hoje.producoes, 5, 'conta as cinco pras missoes');
+  ok(!m.mundo.herdades.h00.producao.moinho, 'moinho vazio de novo');
 });
 
 console.log(`\n${passou} passaram, ${falhou} falharam\n`);

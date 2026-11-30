@@ -225,6 +225,12 @@
   .cartaz.convite .txt b{color:var(--ink)}
   .cartaz[role=button]{cursor:pointer}
   .item[role=button]{cursor:pointer}
+  .fila{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
+  .posto{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:58px;height:58px;border-radius:12px;background:var(--paper2);font-size:22px}
+  .posto small{font-size:10px;font-weight:900;color:var(--ink2)}
+  .posto.pronto{background:var(--gold);animation:brilho 1.4s infinite}
+  .posto.pronto small{color:var(--ink)}
+  .posto.vago{border:2px dashed var(--paper2);background:none;color:var(--ink2);font-size:20px}
   .cartaz[role=button] .chip{flex:none;align-self:flex-start;padding:2px 8px;font-size:12px;opacity:.6}
   .cartaz.crise .txt b{color:#b3261e}
   .cartaz .txt{flex:1;font-weight:700;font-size:14px;min-width:0}

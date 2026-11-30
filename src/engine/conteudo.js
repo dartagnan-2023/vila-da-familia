@@ -19,6 +19,7 @@ export const CONFIG = {
   vagasNosNiveis: [10, 20, 30],      // e mais uma em cada um destes
   feedMax: 300,
   encomendasAbertas: 3,
+  filaMaquina: 5,               // quantos servicos cabem empilhados no moinho/forno
   moedaPorMinuto: 1,            // o que a encomenda paga pelo TEMPO que a planta leva
 };
 

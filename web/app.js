@@ -728,9 +728,18 @@ function folhaMaquina(maquina) {
   const v = v_();
   const q = v.minhaHerdade.maquinas.find((x) => x.maquina === maquina);
   if (!q) return;
-  folha(`<h2>${q.icone} ${esc(q.nome)}</h2><p>${q.pronta ? `${q.produto.nome} pronto — pega aí.` : q.ocupada ? `Fazendo ${q.produto.nome.toLowerCase()}, pronto em ${min(q.prontaEm)}.` : 'Livre. Escolhe o que fazer:'}</p>
-    ${q.pronta ? `<button class="btn cheio" data-acao="cmd" data-tipo="RECOLHER" data-maquina="${maquina}">✨ Pegar ${esc(q.produto.nome.toLowerCase())}</button>` : ''}
-    ${!q.ocupada ? `<div class="lista">${q.receitas.map((r) => `<div class="item ${r.podeFazer ? '' : 'apagado'}"><span class="ic">${r.icone}</span><span class="txt"><b>${esc(r.nome)}</b>${esc(r.entradaTexto)} · ${r.minutos} min · vale ${r.preco} 🪙</span>${r.podeFazer ? `<button class="btn" data-acao="cmd" data-tipo="PRODUZIR" data-produto="${r.chave}">Fazer</button>` : ''}</div>`).join('')}</div>` : ''}`);
+  const chamada = q.quantosProntos > 1 ? `${q.quantosProntos} prontos — pega tudo de uma vez.`
+    : q.quantosProntos === 1 ? `${q.produto.nome} pronto — pega aí.`
+    : q.ocupada ? `Fazendo ${q.produto.nome.toLowerCase()}, sai em ${min(q.prontaEm)}.`
+    : 'Livre. Escolhe o que fazer:';
+  folha(`<h2>${q.icone} ${esc(q.nome)}</h2><p>${esc(chamada)}${q.fila.length > 1 ? ` A fila inteira acaba em ${min(q.tudoEm)}.` : ''}</p>
+    ${q.quantosProntos ? `<button class="btn cheio" data-acao="cmd" data-tipo="RECOLHER" data-maquina="${maquina}">✨ Pegar ${q.quantosProntos > 1 ? `os ${q.quantosProntos}` : esc(q.produto.nome.toLowerCase())}</button>` : ''}
+    ${q.fila.length ? `<div class="fila">${q.fila.map((x) => `<span class="posto ${x.pronto ? 'pronto' : ''}" title="${esc(x.nome)} · ${esc(x.rotuloFalta)}">${x.icone}<small>${esc(x.rotuloFalta)}</small></span>`).join('')}${Array.from({ length: q.cabem }, () => '<span class="posto vago">+</span>').join('')}</div>` : ''}
+    <div class="lista">${q.receitas.map((r) => {
+      const cabe = q.cabem > 0;
+      return `<div class="item ${r.podeFazer && cabe ? '' : 'apagado'}"><span class="ic">${r.icone}</span><span class="txt"><b>${esc(r.nome)}</b>${esc(r.entradaTexto)} · ${r.minutos} min · vale ${r.preco} 🪙</span>${r.podeFazer && cabe ? `<button class="btn" data-acao="cmd" data-tipo="PRODUZIR" data-produto="${r.chave}" data-maquina="${maquina}">${q.fila.length ? '+ Fila' : 'Fazer'}</button>` : ''}</div>`;
+    }).join('')}</div>
+    <p class="mini" style="margin-top:10px">${q.cabem ? `Cabem mais ${q.cabem} na fila — eles saem um atrás do outro sozinhos.` : 'Fila cheia. Pega o que estiver pronto pra abrir espaço.'}</p>`);
 }
 
 function folhaAnunciar(item) {
@@ -947,8 +956,8 @@ document.addEventListener('click', async (e) => {
       else if (d.tipo === 'PLANTAR_ARVORE') { toast('🌱 mudas plantadas · +4 de mata · +1 harmonia', 'bom'); folhaMata(); }
       else if (d.tipo === 'MINERAR') toast(`⛏️ +${dep.pedra - antes.pedra} pedra`, 'bom');
       else if (d.tipo === 'CONSTRUIR') { fecha(); toast(`🔨 ${CONSTRUCOES[d.construcao].nome} pronto!`, 'bom'); }
-      else if (d.tipo === 'PRODUZIR') { fecha(); toast(`${iconeDe(d.produto)} fazendo ${nomeDe(d.produto).toLowerCase()}`, 'bom'); }
-      else if (d.tipo === 'RECOLHER') { fecha(); toast('✨ pegou · foi pro celeiro', 'bom'); }
+      else if (d.tipo === 'PRODUZIR') { toast(`${iconeDe(d.produto)} ${nomeDe(d.produto).toLowerCase()} na fila`, 'bom'); if (d.maquina) folhaMaquina(d.maquina); else fecha(); }
+      else if (d.tipo === 'RECOLHER') { toast('✨ pegou · foi pro celeiro', 'bom'); if (d.maquina && v_().minhaHerdade.maquinas.find((x) => x.maquina === d.maquina)?.fila.length) folhaMaquina(d.maquina); else fecha(); }
     },
     'familia-config': folhaFamiliaConfig,
     copiar: async () => { try { await navigator.clipboard.writeText(d.texto); toast('copiado', 'bom'); } catch { toast(d.texto); } },

@@ -3,7 +3,7 @@ import {
   nivelDe, xpParaNivel, precoDe, nomeDe, FUNDO, FEIRA,
 } from './conteudo.js';
 import { vizinhas, temConstrucao, obrasDaVez, faseDaVila } from './mundo.js';
-import { REGRAS, missoesDoDia, lotesDe, vagasDe, tetoDeVagas, cumpriramACota } from './regras.js';
+import { REGRAS, missoesDoDia, lotesDe, vagasDe, tetoDeVagas, cumpriramACota, filaDe } from './regras.js';
 import { projetar, estaMadura, prontaEm, duracaoCultura, rotuloDuracao, velocidade } from './tempo.js';
 
 // ---------------------------------------------------------------------------
@@ -137,7 +137,10 @@ function herdadeView(mundo, h, eu) {
     canteiros: h.tiles.map((t, i) => canteiroView(mundo, t, i)),
     // As maquinas: o que esta fazendo, quando fica pronto, o que da pra por.
     maquinas: ['moinho', 'forno'].filter((m) => h.construcoes.includes(m)).map((m) => {
-      const em = h.producao?.[m];
+      const fila = filaDe(h, m);
+      const em = fila[0] ?? null;
+      const prontos = fila.filter((x) => x.prontoEm <= mundo.agora);
+      const ultimo = fila.at(-1);
       const receitas = Object.entries(PRODUTOS).filter(([, p]) => p.maquina === m).map(([k, p]) => ({
         chave: k, nome: p.nome, icone: iconeDe(k), minutos: p.minutos, preco: p.preco,
         entradaTexto: Object.entries(p.entrada).map(([i, q]) => `${q} ${nomeDe(i).toLowerCase()}`).join(' + '),
@@ -147,9 +150,19 @@ function herdadeView(mundo, h, eu) {
         maquina: m, nome: CONSTRUCOES[m].nome, icone: ICONE_CONSTRUCAO[m],
         ocupada: !!em,
         produto: em ? { chave: em.produto, nome: nomeDe(em.produto), icone: iconeDe(em.produto) } : null,
-        pronta: !!em && em.prontoEm <= mundo.agora,
+        pronta: prontos.length > 0,
         prontaEm: em ? Math.max(0, em.prontoEm - mundo.agora) : null,
-        rotulo: !em ? 'livre' : em.prontoEm <= mundo.agora ? `${nomeDe(em.produto)} pronto!` : `${nomeDe(em.produto)} em ${rotuloDuracao(em.prontoEm - mundo.agora)}`,
+        // A fila inteira: o que está pronto pra pegar e o que ainda vem atrás.
+        fila: fila.map((x) => ({ chave: x.produto, nome: nomeDe(x.produto), icone: iconeDe(x.produto),
+          pronto: x.prontoEm <= mundo.agora, falta: Math.max(0, x.prontoEm - mundo.agora),
+          rotuloFalta: x.prontoEm <= mundo.agora ? 'pronto' : rotuloDuracao(x.prontoEm - mundo.agora) })),
+        quantosProntos: prontos.length,
+        cabem: Math.max(0, CONFIG.filaMaquina - fila.length),
+        tudoEm: ultimo ? Math.max(0, ultimo.prontoEm - mundo.agora) : 0,
+        rotulo: !em ? 'livre'
+          : prontos.length > 1 ? `${prontos.length} prontos!`
+          : prontos.length === 1 ? `${nomeDe(em.produto)} pronto!`
+          : `${nomeDe(em.produto)} em ${rotuloDuracao(em.prontoEm - mundo.agora)}`,
         receitas,
       };
     }),

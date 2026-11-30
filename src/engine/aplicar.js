@@ -232,14 +232,27 @@ const REDUCERS = {
       p.colheita[k] -= q;
       if (p.colheita[k] <= 0) delete p.colheita[k];
     }
-    (h(mundo, d.herdade).producao ??= {})[d.maquina] = { produto: d.produto, prontoEm: d.prontoEm };
+    const maq = (h(mundo, d.herdade).producao ??= {});
+    const antes = maq[d.maquina];
+    // Vila antiga guardava um servico so: vira fila na primeira mexida.
+    const fila = antes?.fila ?? (antes ? [{ produto: antes.produto, prontoEm: antes.prontoEm }] : []);
+    fila.push({ produto: d.produto, prontoEm: d.prontoEm });
+    maq[d.maquina] = { fila };
   },
 
   PRODUZIU(mundo, ev, d) {
     const p = j(mundo, ev.ator);
-    p.colheita[d.produto] = (p.colheita[d.produto] ?? 0) + 1;
-    delete h(mundo, d.herdade).producao[d.maquina];
-    conta(mundo, ev.ator, 'producoes');
+    const saiu = d.produtos ?? [d.produto];        // `produto` e a forma antiga
+    for (const k of saiu) {
+      p.colheita[k] = (p.colheita[k] ?? 0) + 1;
+      conta(mundo, ev.ator, 'producoes');
+    }
+    const her = h(mundo, d.herdade);
+    const antes = her.producao?.[d.maquina];
+    const fila = antes?.fila ?? (antes ? [{ produto: antes.produto, prontoEm: antes.prontoEm }] : []);
+    const resta = fila.slice(saiu.length);          // o que sai e sempre do comeco da fila
+    if (resta.length) her.producao[d.maquina] = { fila: resta };
+    else delete her.producao[d.maquina];
     xp(mundo, ev.ator, d.xp);
   },
 

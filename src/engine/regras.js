@@ -38,6 +38,17 @@ export function tetoDeVagas(mundo, her) {
   return CONFIG.construcoesPorHerdade + CONFIG.vagasNosNiveis.filter((n) => nv >= n).length;
 }
 
+/**
+ * A fila de uma maquina, sempre como lista.
+ * Vilas antigas guardavam um servico so (`{produto, prontoEm}`); esta funcao
+ * entende as duas formas pra ninguem perder o que estava no forno.
+ */
+export function filaDe(her, maquina) {
+  const em = her?.producao?.[maquina];
+  if (!em) return [];
+  return em.fila ?? [{ produto: em.produto, prontoEm: em.prontoEm }];
+}
+
 /** Vagas livres: as benfeitorias de bem comum (semVaga) nao contam. */
 export function vagasDe(her, mundo = null) {
   const ocupam = her.construcoes.filter((e) => !Object.values(CONSTRUCOES).find((b) => b.efeito === e)?.semVaga).length;
@@ -430,7 +441,7 @@ export const REGRAS = {
       const prod = PRODUTOS[cmd.produto];
       if (!prod) return 'produto desconhecido';
       if (!her.construcoes.includes(prod.maquina)) return `precisa de ${CONSTRUCOES[prod.maquina].nome}`;
-      if (her.producao?.[prod.maquina]) return `${CONSTRUCOES[prod.maquina].nome} ja está ocupado`;
+      if (filaDe(her, prod.maquina).length >= CONFIG.filaMaquina) return `a fila do ${CONSTRUCOES[prod.maquina].nome.toLowerCase()} está cheia (${CONFIG.filaMaquina})`;
       if (!temNoCeleiro(mundo.jogadores[cmd.por], prod.entrada)) {
         return `precisa de ${Object.entries(prod.entrada).map(([k, q]) => `${q} ${nomeDe(k).toLowerCase()}`).join(' + ')}`;
       }
@@ -442,7 +453,9 @@ export const REGRAS = {
       return [{
         tipo: 'PRODUZINDO',
         ator: cmd.por,
-        dados: { herdade: her.id, maquina: prod.maquina, produto: cmd.produto, entrada: prod.entrada, prontoEm: mundo.agora + duracaoProduto(cmd.produto) },
+        // Entra no fim da fila: comeca quando o de tras acabar, nao agora.
+        dados: { herdade: her.id, maquina: prod.maquina, produto: cmd.produto, entrada: prod.entrada,
+          prontoEm: Math.max(mundo.agora, filaDe(her, prod.maquina).at(-1)?.prontoEm ?? 0) + duracaoProduto(cmd.produto) },
         texto: `${nome(mundo, cmd.por)} pos ${prod.nome.toLowerCase()} para fazer no ${CONSTRUCOES[prod.maquina].nome.toLowerCase()}.`,
       }];
     },
@@ -453,19 +466,22 @@ export const REGRAS = {
       const erro = checaBase(mundo, cmd);
       if (erro) return erro;
       const her = herdadeDe(mundo, cmd.por);
-      const em = her.producao?.[cmd.maquina];
-      if (!em) return 'não tem nada nessa máquina';
-      if (em.prontoEm > mundo.agora) return `fica pronto em ${rotuloDuracao(em.prontoEm - mundo.agora)}`;
+      const fila = filaDe(her, cmd.maquina);
+      if (!fila.length) return 'não tem nada nessa máquina';
+      if (fila[0].prontoEm > mundo.agora) return `fica pronto em ${rotuloDuracao(fila[0].prontoEm - mundo.agora)}`;
       return null;
     },
     emite(mundo, cmd) {
       const her = herdadeDe(mundo, cmd.por);
-      const em = her.producao[cmd.maquina];
+      // Leva tudo que ja ficou pronto: a fila existe pra pegar de uma vez so.
+      const prontos = filaDe(her, cmd.maquina).filter((x) => x.prontoEm <= mundo.agora).map((x) => x.produto);
+      const conta = prontos.reduce((a, k) => ({ ...a, [k]: (a[k] ?? 0) + 1 }), {});
+      const resumo = Object.entries(conta).map(([k, q]) => `${q > 1 ? `${q}x ` : ''}${nomeDe(k).toLowerCase()}`).join(' e ');
       return [{
         tipo: 'PRODUZIU',
         ator: cmd.por,
-        dados: { herdade: her.id, maquina: cmd.maquina, produto: em.produto, xp: xpDe(em.produto) },
-        texto: `${nome(mundo, cmd.por)} tirou ${nomeDe(em.produto).toLowerCase()} do ${CONSTRUCOES[cmd.maquina].nome.toLowerCase()}.`,
+        dados: { herdade: her.id, maquina: cmd.maquina, produtos: prontos, xp: prontos.reduce((s, k) => s + xpDe(k), 0) },
+        texto: `${nome(mundo, cmd.por)} tirou ${resumo} do ${CONSTRUCOES[cmd.maquina].nome.toLowerCase()}.`,
       }];
     },
   },
