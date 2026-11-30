@@ -24,6 +24,18 @@ const soCaixa = args.includes('--caixa');
 const INTERVALO = 5 * 60e3;
 const MAX_ACOES = 12;          // teto por passada: o Pipo não vira trator
 const MAX_DIA = 60;            // teto por dia: a vila é da família, ele só mora lá
+const MAX_GENTILEZA = 30;      // ajudar não sai do mesmo bolso (ver o teto, lá embaixo)
+/** O que é presente pro outro, não posição pro Pipo. */
+const GENTIL = new Set(['AJUDAR', 'PRESENTEAR', 'ABRACAR']);
+
+/** O dia da família, não o de Greenwich: com toISOString o dia virava às 21h. */
+function diaLocal(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+/** Quanto do dia local já passou, de 0 a 1. */
+function fracaoDoDia(d = new Date()) {
+  return (d.getHours() * 60 + d.getMinutes()) / 1440;
+}
 // Das 41 doações que a vila recebeu, 40 foram dele: as sete obras acabaram antes
 // da família chegar, e o Leandro escreveu "já fez tudo pela vila, eu abandonaria".
 // O Pipo ajuda a empurrar, nunca termina.
@@ -300,22 +312,45 @@ async function passada() {
   if (soCaixa) { if (!seco) gravaEstado({ ...estado, visto: motor.mundo.seq }); return; }
 
   // Teto do dia: a vila é da família. Ele ajuda, não toca o lugar sozinho.
-  const hojeStr = new Date().toISOString().slice(0, 10);
+  const hojeStr = diaLocal();
   const feitasHoje = estado.dia === hojeStr ? (estado.feitasHoje ?? 0) : 0;
+  // O orçamento RENDE ao longo do dia, não é por ordem de chegada. Rodando de
+  // hora em hora com 12 por passada, as cinco primeiras passadas levavam as 60:
+  // dia 30/11 ele bateu o teto à 01:06 da manhã e ficou estátua as outras 20
+  // horas — inclusive a noite, que é exatamente quando a família aparece. Agora
+  // ele só pode ter gasto a fatia do dia que já passou (~3 à 01h, ~30 ao meio-dia,
+  // ~50 às 20h), então sempre sobra Pipo pra quando tem gente na vila.
+  const liberado = Math.max(1, Math.min(MAX_DIA, Math.round(MAX_DIA * fracaoDoDia())));
+
+  // E AJUDAR não sai desse bolso. O teto existe pra ele não dominar a vila —
+  // mas ajudar é o contrário de dominar, e no dia 30/11 a horta do Leandro
+  // ficou com 8 pés de café parados (praga, mato, sede) porque o vizinho
+  // prestativo estava sem saldo pra ser gentil. Presente pro outro tem conta
+  // própria e não espera o relógio: planta doente não pode esperar.
+  const gentisHoje = estado.dia === hojeStr ? (estado.gentisHoje ?? 0) : 0;
   // No ensaio o teto nao vale: nada e enviado, e a graca e justamente VER.
-  const sobra = seco ? MAX_ACOES : Math.max(0, MAX_DIA - feitasHoje);
-  if (!sobra) { console.log(`
-😴 ${marca} · o Pipo já fez as ${MAX_DIA} do dia. Amanhã tem mais.`); if (!seco) gravaEstado({ ...estado, visto: motor.mundo.seq, dia: hojeStr, feitasHoje }); return; }
-  const fila = tarefas(motor, eu.id, log).slice(0, Math.min(MAX_ACOES, sobra));
+  const sobra = seco ? MAX_ACOES : Math.max(0, liberado - feitasHoje);
+  const sobraGentil = seco ? MAX_ACOES : Math.max(0, MAX_GENTILEZA - gentisHoje);
+  if (!sobra && !sobraGentil) { console.log(`
+😴 ${marca} · o Pipo já fez a parte dele por agora: ${feitasHoje} de ${liberado} liberadas até esta hora (teto ${MAX_DIA}/dia) e ${gentisHoje} gentilezas de ${MAX_GENTILEZA}. Volta na próxima passada.`); if (!seco) gravaEstado({ ...estado, visto: motor.mundo.seq, dia: hojeStr, feitasHoje, gentisHoje }); return; }
+
+  // Gentileza primeiro: `tarefas` já põe socorro na frente, e aqui isso se
+  // mantém mesmo quando o bolso dele está vazio.
+  const todas = tarefas(motor, eu.id, log);
+  const fila = [
+    ...todas.filter((t) => GENTIL.has(t.cmd.tipo)).slice(0, sobraGentil),
+    ...todas.filter((t) => !GENTIL.has(t.cmd.tipo)).slice(0, sobra),
+  ].slice(0, MAX_ACOES);
   console.log(`\n🌱 ${marca} · ${vila.nome} · ${fila.length ? `${fila.length} coisa(s) pra fazer` : 'nada a fazer, a vila está em dia'}`);
-  let feitas = 0;
+  let feitas = 0, gentilezas = 0;
   for (const t of fila) {
     if (seco) { console.log(`   (seco) ${t.conta}`); continue; }
     const r = await enviar(vila, motor, { ...t.cmd, por: eu.id, data: new Date().toISOString().slice(0, 10) });
-    if (r.ok) { console.log(`   ✓ ${t.conta}`); feitas++; }
+    if (r.ok) { console.log(`   ✓ ${t.conta}`); if (GENTIL.has(t.cmd.tipo)) gentilezas++; else feitas++; }
     else console.log(`   – ${t.conta}: ${r.erro}`);
   }
-  if (!seco) gravaEstado({ ...estado, visto: motor.mundo.seq, ultima: marca, feitas, dia: hojeStr, feitasHoje: feitasHoje + feitas });
+  if (!seco) gravaEstado({ ...estado, visto: motor.mundo.seq, ultima: marca, feitas: feitas + gentilezas,
+    dia: hojeStr, feitasHoje: feitasHoje + feitas, gentisHoje: gentisHoje + gentilezas });
 }
 
 await passada();
