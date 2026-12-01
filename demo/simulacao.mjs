@@ -1,6 +1,7 @@
 import { Motor } from '../src/engine/motor.js';
 import { visao } from '../src/engine/apresentador.js';
-import { CULTURAS, OBRAS, nivelDe } from '../src/engine/conteudo.js';
+import { CULTURAS, CONSTRUCOES, OBRAS, nivelDe } from '../src/engine/conteudo.js';
+import { obrasDaVez } from '../src/engine/mundo.js';
 import { estaMadura } from '../src/engine/tempo.js';
 const H = 3600e3; let relogio = Date.parse('2026-09-15T08:00:00Z');
 
@@ -36,11 +37,12 @@ function candidatos(motor, id, estilo) {
   const cultura = 'trigo';
   her.tiles.forEach((t, i) => { if (!t) lista.push({ tipo: 'PLANTAR', tile: i, cultura }); });
 
-  // Cada estilo constroi o que combina com ele.
-  if (estilo === 'junto') {
-    lista.push({ tipo: 'CONSTRUIR', construcao: 'composteira' }, { tipo: 'CONSTRUIR', construcao: 'poco' }, { tipo: 'CONSTRUIR', construcao: 'colmeia' });
-  } else {
-    lista.push({ tipo: 'CONSTRUIR', construcao: 'forja' }, { tipo: 'CONSTRUIR', construcao: 'celeiro' });
+  // Cada estilo constroi o que combina com ele — mas uma so vez. Antes o bot
+  // pedia a mesma benfeitoria em toda visita e levava "ja existe uma dessas
+  // aqui" 1218 vezes: ruido que escondia as recusas que importam.
+  const querConstruir = estilo === 'junto' ? ['composteira', 'poco', 'colmeia'] : ['forja', 'celeiro'];
+  for (const c of querConstruir) {
+    if (!her.construcoes.includes(CONSTRUCOES[c].efeito)) lista.push({ tipo: 'CONSTRUIR', construcao: c });
   }
 
   if (estilo === 'sozinho') lista.push({ tipo: 'CORTAR' }, { tipo: 'MINERAR' });
@@ -63,6 +65,31 @@ function anota(tipo, r) {
   return r;
 }
 
+// O bot antigo so sabia doar madeira e pedra pra Ponte. Quando a Ponte ficava
+// pronta ele seguia batendo na mesma porta (243 recusas de "essa obra ja ficou
+// pronta") e a vila do "junto" parava de crescer junto — justamente a vila que
+// existe pra mostrar que doar compensa. Agora ele olha o que cada obra ABERTA
+// ainda precisa, moedas inclusive: moeda e metade do custo da Praca, do Acude
+// e da Escola, e o bot vendia tudo e sentava no ouro.
+const GUARDA = { madeira: 4, pedra: 0, moedas: 150 }; // o que ele nao doa: e o troco pra construir e plantar
+function doacoes(mundo, id) {
+  // Copia do inventario: duas obras nao podem prometer a mesma tabua.
+  const sobra = { ...mundo.jogadores[id].inventario };
+  const fora = [];
+  for (const [chaveObra, o] of obrasDaVez(mundo)) {
+    if (mundo.vila.concluidas.includes(o.bonus)) continue;
+    const feito = mundo.vila.obras[chaveObra]?.progresso ?? {};
+    const recursos = {};
+    for (const [rec, alvo] of Object.entries(o.custo)) {
+      const falta = alvo - (feito[rec] ?? 0);
+      const posso = Math.min(falta, (sobra[rec] ?? 0) - (GUARDA[rec] ?? 0));
+      if (falta > 0 && posso > 0) { recursos[rec] = posso; sobra[rec] -= posso; }
+    }
+    if (Object.keys(recursos).length) fora.push({ obra: chaveObra, recursos });
+  }
+  return fora;
+}
+
 function jogaDia(motor, id, estilo) {
   for (let passo = 0; passo < 14; passo++) {
     const cmd = candidatos(motor, id, estilo).find(
@@ -76,10 +103,9 @@ function jogaDia(motor, id, estilo) {
     motor.executar({ tipo: 'VENDER', por: id, cultura, quantidade: qtd, id: `${id}:v${motor.mundo.seq + 1}` });
   }
   if (estilo === 'junto') {
-    const madeira = motor.mundo.jogadores[id].inventario.madeira;
-    const pedra = motor.mundo.jogadores[id].inventario.pedra;
-    if (madeira >= 10) motor.executar({ tipo: 'DOAR', por: id, obra: 'ponte', recursos: { madeira: madeira - 4 }, id: `${id}:d${motor.mundo.seq + 1}` });
-    if (pedra >= 5) motor.executar({ tipo: 'DOAR', por: id, obra: 'ponte', recursos: { pedra }, id: `${id}:dp${motor.mundo.seq + 1}` });
+    for (const d of doacoes(motor.mundo, id)) {
+      motor.executar({ tipo: 'DOAR', por: id, obra: d.obra, recursos: d.recursos, id: `${id}:d${motor.mundo.seq + 1}` });
+    }
   }
 }
 
