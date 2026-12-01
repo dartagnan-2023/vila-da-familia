@@ -1,6 +1,6 @@
 import { Motor } from '../src/engine/motor.js';
 import { visao } from '../src/engine/apresentador.js';
-import { CULTURAS, OBRAS } from '../src/engine/conteudo.js';
+import { CULTURAS, OBRAS, nivelDe } from '../src/engine/conteudo.js';
 import { estaMadura } from '../src/engine/tempo.js';
 const H = 3600e3; let relogio = Date.parse('2026-09-15T08:00:00Z');
 
@@ -50,9 +50,21 @@ function candidatos(motor, id, estilo) {
   return lista;
 }
 
+// O placar de cada tipo de comando. Antes o `.find(... .ok)` engolia TODA
+// recusa, e por isso o "ajudas dadas: 0" ficou vivo tanto tempo sem ninguem
+// saber por que: o AJUDAR falhava centenas de vezes em silencio. Tentar e
+// errar faz parte (o bot tenta CONSTRUIR o que ja existe), mas um tipo que
+// NUNCA acerta e sintoma, e sintoma tem que aparecer no relatorio.
+const placar = {};
+function anota(tipo, r) {
+  const a = (placar[tipo] ??= { ok: 0, nao: 0, motivos: {} });
+  if (r.ok) a.ok++;
+  else { a.nao++; a.motivos[r.erro] = (a.motivos[r.erro] ?? 0) + 1; }
+  return r;
+}
+
 function jogaDia(motor, id, estilo) {
   for (let passo = 0; passo < 14; passo++) {
-    const eu = motor.mundo.jogadores[id];
     const cmd = candidatos(motor, id, estilo).find(
       (c) => motor.executar({ ...c, por: id, id: `${id}:${motor.mundo.seq + 1}`, em: relogio }).ok
     );
@@ -72,7 +84,14 @@ function jogaDia(motor, id, estilo) {
 }
 
 function roda(estilo) {
-  const motor = Motor.criar({ semente: 'natal-2026', nome: estilo === 'junto' ? 'Vila Junto' : 'Vila Cada-Um' });
+  const nome = estilo === 'junto' ? 'Vila Junto' : 'Vila Cada-Um';
+  const motor = Motor.criar({ semente: 'natal-2026', nome });
+  // O Motor nao guarda log — ele vive fora, na rede. Aqui a gente grava TUDO
+  // que foi enviado (aceito ou recusado) pra poder reproduzir depois: o
+  // relogio anda antes da validacao, entao o recusado tambem passou por aqui.
+  const enviados = [];
+  const cru = motor.executar.bind(motor);
+  motor.executar = (cmd) => { enviados.push(cmd); return anota(cmd.tipo, cru(cmd)); };
   FAMILIA.forEach((n, i) => motor.executar({
     id: `entra-${i}`, tipo: 'ENTRAR', por: chave(n), nome: n, em: relogio, nomeHerdade: `Sitio d${n.endsWith('a') ? 'a' : 'o'} ${n.split(' ').pop()}`,
   }));
@@ -85,7 +104,7 @@ function roda(estilo) {
     relogio += 9 * H;
     motor.executar({ tipo: 'PASSAR_DIA', id: `dia-${d}`, em: relogio });
   }
-  return motor;
+  return { motor, enviados, nome };
 }
 
 const chave = (n) => n.toLowerCase().replace(/\s+/g, '-');
@@ -94,7 +113,7 @@ const barra = (v, max = 100, larg = 20) => {
   return '#'.repeat(n) + '.'.repeat(larg - n);
 };
 
-function relatorio(motor, titulo) {
+function relatorio({ motor, enviados, nome }, titulo) {
   const m = motor.mundo;
   const moedas = Object.values(m.jogadores).reduce((s, p) => s + p.inventario.moedas, 0);
   const ajudas = Object.values(m.jogadores).reduce((s, p) => s + p.feitos.ajudas, 0);
@@ -113,6 +132,39 @@ function relatorio(motor, titulo) {
   const presagios = [...new Set(m.destino.presagios.map((p) => p.chave))];
   console.log(`  o que o mundo mandou ${presagios.length ? presagios.join(', ') : 'nada de mais'}`);
   console.log(`  hash ............... ${motor.hash}`);
+
+  // O que nao pode acontecer de jeito nenhum. Se acontecer, grita aqui e nao
+  // num bug que a familia descobre jogando.
+  const queixas = [];
+  for (const p of Object.values(m.jogadores)) {
+    for (const [k, q] of Object.entries(p.inventario)) if (q < 0) queixas.push(`${p.nome} ficou com ${q} de ${k}`);
+    for (const [k, q] of Object.entries(p.colheita)) if (q < 0) queixas.push(`${p.nome} ficou com ${q} de ${k}`);
+    if (nivelDe(p.xp ?? 0) <= 1) queixas.push(`${p.nome} passou ${DIAS} dias e nao saiu do nivel 1`);
+  }
+  for (const [k, v] of Object.entries(m.comuns)) if (v < 0 || v > 100) queixas.push(`${k} comum fora da escala: ${v}`);
+  // Replay: o mesmo log tem que dar o mesmo mundo, senao nada aqui vale nada.
+  const copia = Motor.reproduzir(enviados, { semente: 'natal-2026', nome });
+  if (copia.hash !== motor.hash) queixas.push(`o replay do log deu outro mundo (${copia.hash} != ${motor.hash})`);
+  if (queixas.length) {
+    console.log(`  ⚠ PROBLEMAS`);
+    for (const q of queixas) console.log(`      · ${q}`);
+  }
+}
+
+/** Tipo de comando que o bot tentou muito e nunca conseguiu: sintoma. */
+function placarDoMotor() {
+  const mudos = Object.entries(placar).filter(([, a]) => a.ok === 0 && a.nao > 0);
+  console.log('');
+  console.log('--- o motor respondeu ---');
+  for (const [tipo, a] of Object.entries(placar).sort((x, y) => y[1].nao - x[1].nao)) {
+    const top = Object.entries(a.motivos).sort((x, y) => y[1] - x[1])[0];
+    console.log(`  ${tipo.padEnd(14)} ${String(a.ok).padStart(5)} ok  ${String(a.nao).padStart(6)} nao${top ? `  · mais comum: "${top[0]}" (${top[1]}x)` : ''}`);
+  }
+  if (mudos.length) {
+    console.log('');
+    console.log('  ⚠ NUNCA FUNCIONOU NENHUMA VEZ:');
+    for (const [tipo, a] of mudos) console.log(`      · ${tipo} — ${a.nao} tentativas, todas recusadas`);
+  }
 }
 
 const sozinho = roda('sozinho');
@@ -120,7 +172,8 @@ const junto = roda('junto');
 
 relatorio(sozinho, 'CADA UM POR SI');
 relatorio(junto, 'JUNTOS');
+placarDoMotor();
 
 console.log('\nUltimas noticias da Vila Junto:');
-for (const l of visao(junto.mundo, chave(FAMILIA[0])).feed.slice(0, 8)) console.log(`  - ${l.texto}`);
+for (const l of visao(junto.motor.mundo, chave(FAMILIA[0])).feed.slice(0, 8)) console.log(`  - ${l.texto}`);
 console.log('');
