@@ -7,7 +7,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node tests/motor.test.mjs && node tests/rede.test.mjs",
+    "test": "node tests/motor.test.mjs && node tests/rede.test.mjs && node tests/ponte.test.mjs",
     "demo": "node demo/simulacao.mjs",
     "start": "node server.mjs",
     "versao": "node scripts/versao.mjs",

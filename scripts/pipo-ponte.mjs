@@ -57,6 +57,22 @@ const IDEIA = /\b(seria legal|poderia|podia|deveria|sugiro|sugest[ãa]o|e se|que
 
 // --- o que ela responde na hora ---------------------------------------------
 const SAUDACAO = /^(e+a+e+|ea[ií]|opa|oi+|ol[áa]|fala|salve|suave|bom dia|boa tarde|boa noite|tudo bem|beleza|blz|como (tu |voc[êe] )?(ta|est[áa]|vai))\b/i;
+// Zoacao: ele chama o Pipo pelo apelido e nao esta nem perguntando nem
+// reclamando — e brincadeira, e brincadeira nao precisa acordar ninguem.
+// "Cabelo pimpao, cabelo pimpao!!! E voce, meu amigo Pipao, pimpao" subiu pra
+// um humano responder: o oposto de "assim a gente nao gasta tokens valiosos".
+// Exige grito ou palavra repetida de proposito, senao "Pipera, da uma olhada
+// no jogo" — que QUER um relatorio de gente — cairia aqui tambem.
+const APELIDO = /\bpip(o|[ãa]o|[êe]ra|inho|itoco|oca)\b/i;
+/** Palavra de 4+ letras repetida na frase: marca de zoacao, nao de relato. */
+function repetida(t) {
+  const vistas = new Set();
+  for (const w of t.toLowerCase().match(/[\p{L}]{4,}/gu) ?? []) {
+    if (vistas.has(w)) return true;
+    vistas.add(w);
+  }
+  return false;
+}
 const ELOGIO = /\b(top|legal|massa|bacana|show|boa|mandou bem|muito bom|otimo|[óo]timo|amei|gostei|curti|maneiro|daora|irado|perfeito)\b/i;
 const AGRADECIMENTO = /\b(valeu|obrigad|brigad|vlw|thanks)\b/i;
 const QUEFAZER = /\b(o que (tem|fazer|rola|manda|vc me conta|voc[êe] me conta)|que fa[çc]o|tem o que|novidade|e a[ií])\b/i;
@@ -139,6 +155,11 @@ function responder(m, p, texto, giro = 0) {
     const fim = faca && !denovo ? ` Oh, ${faca}.` : '';
     return `${sorteia(['Valeu!', 'Boa!', 'Aê!', 'Massa.'], n)}${fim}`;
   }
+  if (APELIDO.test(t) && !t.includes('?') && repetida(t)) {
+    const riso = sorteia(['Kkkk, tu é doido!', 'Aí sim, vizinho!', 'Essa foi boa!', 'Hahaha, tamo junto!'], n);
+    return faca ? `${riso} E oh: ${faca}.` : `${riso} Vila em ordem por aqui, nível ${nv}.`;
+  }
+
   return null;   // não sei responder isso: é pra gente de verdade
 }
 
@@ -234,6 +255,10 @@ for (;;) {
         const foi = seco ? { ok: true } : await tentando('mandar o recado', () => enviar(vila, motor, { tipo: 'RECADO', texto: resposta, para: n.quem.id, por: eu.id, data: new Date().toISOString().slice(0, 10) }));
         if (foi.ok) dito[n.quem.id] = resposta;
         else recaida = true;
+        // Guarda na caixa TAMBEM o que a ponte resolveu sozinha. Se a triagem
+        // errar um dia e engolir um relato de verdade, ele esta aqui pra ser
+        // lido depois — resposta rapida nao pode custar a mensagem.
+        anota({ vila: chave, quem: n.quem.nome, id: n.quem.id, texto: n.texto, tipo: 'recado', subiu: false, pipo: resposta });
       } else if (n.sentimento && !n.texto && EMOCOES[n.sentimento.emocao]?.cor !== 'ruim') {
         // Carinha sem texto e sem irritação: fica no painel, não acorda gente.
         console.log(`  · ${n.quem.nome} reagiu ${EMOCOES[n.sentimento.emocao]?.icone ?? ''} (sem texto — não subi)`);
