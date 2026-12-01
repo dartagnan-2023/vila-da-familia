@@ -150,11 +150,33 @@ console.log(`🌉 a ponte do Pipo está de plantão na ${chave} (até ${minutos}
 
 // Abre a vila uma vez só. Daqui pra frente o motor é mantido vivo: cada
 // espiada traz apenas os comandos novos e os aplica aqui mesmo.
-const { vila, log: logInicial, motor } = await abrirVila(chave);
+// Abrir a vila le o log inteiro, varias paginas: e a parte mais exposta a um
+// soluco de rede, e um soluco aqui significava plantao que nunca comecou.
+const aberta = await tentando('abrir a vila', () => abrirVila(chave), 5);
+if (!aberta.ok) { console.error('nao consegui abrir a vila — a rede esta fora'); process.exit(1); }
+const { vila, log: logInicial, motor } = aberta.valor;
 const euId = Object.values(motor.mundo.jogadores).find((p) => p.nome === NOME_PIPO)?.id;
 if (!euId) { console.error(`O ${NOME_PIPO} não está nessa vila.`); process.exit(1); }
 let ultimaOrdemVista = logInicial.at(-1)?.ordem ?? 0;
 if (desde < 0) desde = ultimaOrdemVista;
+
+// A rede cai. Um ECONNRESET de um segundo numa leitura do Supabase derrubava o
+// plantao INTEIRO: em 01/12 a ponte morreu as 10:00 e ficou 42 min fora do ar,
+// e quem falasse com o Pipo nesse buraco tomava silencio — o oposto do que ela
+// existe pra fazer. Agora ela insiste, e o que nao sair desta volta sai na
+// proxima: faltar 20s de conversa e muito melhor que faltar o plantao.
+async function tentando(oQue, fn, vezes = 4) {
+  for (let i = 1; ; i++) {
+    try { return { ok: true, valor: await fn() }; }
+    catch (e) {
+      const causa = e?.cause?.code ?? e?.code ?? e?.message ?? 'sei la';
+      if (i >= vezes) { console.log(`  ⚠ ${oQue}: ${causa} — ${vezes} tentativas sem sucesso`); return { ok: false }; }
+      const espera = 2000 * i;
+      console.log(`  · ${oQue}: ${causa} — de novo em ${espera / 1000}s`);
+      await new Promise((r) => setTimeout(r, espera));
+    }
+  }
+}
 
 /** Só o que entrou no log depois do último comando que já aplicamos. */
 async function chegaram() {
@@ -165,7 +187,9 @@ async function chegaram() {
 }
 
 for (;;) {
-  const log = await chegaram();
+  // Falhou a leitura? Esta volta fica vazia e a proxima tenta: o plantao segue.
+  const trouxe = await tentando('ler o log', chegaram);
+  const log = trouxe.ok ? trouxe.valor : [];
   const m = projetar(motor.mundo, Date.now());
   const eu = m.jogadores[euId];
 
@@ -189,10 +213,12 @@ for (;;) {
 
   const ultimaOrdem = ultimaOrdemVista;
   if (novos.length) {
+    const desdeAntes = desde;
     desde = ultimaOrdem;
     grava({ ...estado, [chave]: desde });
     const subir = [];
     const dito = leDito();
+    let recaida = false;   // alguma resposta nao saiu: nao da pra marcar como lida
     for (const n of novos) {
       // Reação sem texto não dá o que responder; reação COM texto é ouro e sobe.
       let resposta = n.sentimento ? null : responder(m, n.quem, n.texto);
@@ -202,9 +228,12 @@ for (;;) {
       }
       if (resposta && n.praMim) {
         vez++;
-        dito[n.quem.id] = resposta;
         console.log(`  ⚡ ${n.quem.nome}: "${n.texto}"\n     → ${resposta}`);
-        if (!seco) await enviar(vila, motor, { tipo: 'RECADO', texto: resposta, para: n.quem.id, por: eu.id, data: new Date().toISOString().slice(0, 10) });
+        // So entra no `dito` o que de fato chegou: senao o anti-repeticao gira
+        // a frase fora e a pessoa acaba sem nenhuma.
+        const foi = seco ? { ok: true } : await tentando('mandar o recado', () => enviar(vila, motor, { tipo: 'RECADO', texto: resposta, para: n.quem.id, por: eu.id, data: new Date().toISOString().slice(0, 10) }));
+        if (foi.ok) dito[n.quem.id] = resposta;
+        else recaida = true;
       } else if (n.sentimento && !n.texto && EMOCOES[n.sentimento.emocao]?.cor !== 'ruim') {
         // Carinha sem texto e sem irritação: fica no painel, não acorda gente.
         console.log(`  · ${n.quem.nome} reagiu ${EMOCOES[n.sentimento.emocao]?.icone ?? ''} (sem texto — não subi)`);
@@ -213,6 +242,11 @@ for (;;) {
       }
     }
     gravaDito(dito);
+    if (recaida) {
+      desde = desdeAntes;
+      grava({ ...estado, [chave]: desde });
+      console.log('  ⚠ alguma resposta nao saiu — nao marco como lida, tento na proxima volta');
+    }
     if (subir.length) {
       console.log(`\n📬 ISSO AQUI É PRA VOCÊ (${subir.length}):\n`);
       for (const n of subir) {
@@ -237,8 +271,8 @@ for (;;) {
         // exatamente a reclamação que ele fez.
         let aviso = jeitos[0];
         for (const j of jeitos) { if (j !== dito[primeiro.quem.id]) { aviso = j; break; } }
-        dito[primeiro.quem.id] = aviso;
-        await enviar(vila, motor, { tipo: 'RECADO', por: eu.id, para: primeiro.quem.id, data: new Date().toISOString().slice(0, 10), texto: aviso });
+        const foi = await tentando('avisar que levei adiante', () => enviar(vila, motor, { tipo: 'RECADO', por: eu.id, para: primeiro.quem.id, data: new Date().toISOString().slice(0, 10), texto: aviso }));
+        if (foi.ok) dito[primeiro.quem.id] = aviso;
       }
       gravaDito(dito);
       console.log('\nResponda como o Pipo:');
