@@ -82,8 +82,17 @@ export function avancarTempo(mundo, ate) {
         t.problema = proximo.tipo;
         t.pedidos.shift();
       }
-      // Ficou madura agora: guarda quando, pra saber se esta "passando do ponto".
-      if (novo >= total && t.progresso < total) t.maduraEm = ate;
+      // Ficou madura: guarda QUANDO ela cruzou o ponto, nao a hora em que o
+      // relogio deu o salto. Com `ate` a planta que amadureceu as 08:02 durante
+      // um pulo de cinco horas ficava registrada como madura as 13:00, e
+      // "passando do ponto" (que conta 10 min dai) nunca acontecia: na
+      // simulacao dava 0 ajudas inclusive na vila chamada JUNTOS, e no jogo de
+      // verdade o socorro so aparecia 10 min depois de a pessoa JA estar
+      // jogando — morria justamente no caso pra que existe, a ausencia longa.
+      if (novo >= total && t.progresso < total) {
+        const v = velocidade(mundo);
+        t.maduraEm = v > 0 ? Math.min(ate, de + (total - t.progresso) / v) : ate;
+      }
       t.progresso = novo;
     }
     // maquinas: prontoEm e absoluto, nao precisa avancar

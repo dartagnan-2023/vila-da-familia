@@ -715,5 +715,28 @@ await teste('a fila da maquina: empilha varios e pega tudo de uma vez', () => {
   ok(!m.mundo.herdades.h00.producao.moinho, 'moinho vazio de novo');
 });
 
+await teste('maduraEm guarda quando a planta ficou madura, nao quando o relogio pulou', () => {
+  const m = vilaCom('Ana', 'Bia');
+  const her = m.mundo.herdades[m.mundo.jogadores.ana.herdade];
+  manda(m, { tipo: 'PLANTAR', por: 'ana', tile: 0, cultura: 'trigo' });
+  const plantadoEm = m.relogio;
+  const leva = CULTURAS.trigo.minutos * MIN / velocidade(m.mundo);
+
+  // Um pulo de cinco horas: ninguem jogou a noite inteira. A planta levou
+  // dois minutos, e e ESSA hora que tem que ficar registrada.
+  espera(m, 5 * H);
+  ok(estaMadura(her.tiles[0]), 'tinha que estar madura');
+  const erro = Math.abs(her.tiles[0].maduraEm - (plantadoEm + leva));
+  ok(erro <= 1, `maduraEm fora do lugar por ${Math.round(erro / 1000)}s`);
+  ok(her.tiles[0].maduraEm < m.mundo.agora - 10 * MIN, 'tinha que estar velha o bastante pra pedir socorro');
+
+  // E por isso a Bia ve o pedido: antes, maduraEm virava a hora do pulo e
+  // "passando do ponto" nunca chegava — a simulacao dava 0 ajudas inclusive
+  // na vila JUNTOS, e no jogo o socorro morria depois de uma ausencia longa.
+  const pedido = visao(m.mundo, 'bia').pedidosDeAjuda.find((x) => x.herdade === her.id && x.acao === 'COLHER');
+  ok(pedido, 'a Bia tinha que ver o trigo passando do ponto');
+  ok(manda(m, { tipo: 'AJUDAR', por: 'bia', herdade: her.id, tile: 0, acao: 'COLHER' }).ok, 'e poder ajudar');
+});
+
 console.log(`\n${passou} passaram, ${falhou} falharam\n`);
 process.exit(falhou ? 1 : 0);
