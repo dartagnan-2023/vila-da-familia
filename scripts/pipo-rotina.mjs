@@ -27,6 +27,19 @@ const MAX_DIA = 60;            // teto por dia: a vila é da família, ele só m
 const MAX_GENTILEZA = 30;      // ajudar não sai do mesmo bolso (ver o teto, lá embaixo)
 /** O que é presente pro outro, não posição pro Pipo. */
 const GENTIL = new Set(['AJUDAR', 'PRESENTEAR', 'ABRACAR']);
+/**
+ * O que nao sai do bolso do dia. O teto de 60 existe pra ele nao tocar a vila
+ * sozinho, e rende ao longo do dia (~2,5 por hora) — mas o mutirao perdia a
+ * disputa por essa fatia TODA passada, porque trigo rende de novo todo dia e
+ * terra parada ha 73 dias nao rende nada: as 17h de 03/12 sobravam 11 acoes e
+ * a fila era "2 colher + 9 plantar + mutirao" em 12o lugar. Subir o mutirao
+ * na fila so empurra o problema: uma hora depois sobram 2 acoes e as duas
+ * colheitas as ocupam. Entao ele sai do teto, como a gentileza ja saia, e se
+ * limita sozinho: a rotina acha no maximo UM alvo por passada, e so existe
+ * alvo enquanto alguem esta sumido ha 3 dias sem composteira — na Vila Gomes,
+ * duas vezes na vida inteira.
+ */
+const FORA_DO_TETO = new Set(['MUTIRAO']);
 
 /** O dia da família, não o de Greenwich: com toISOString o dia virava às 21h. */
 function diaLocal(d = new Date()) {
@@ -184,6 +197,33 @@ function tarefas(motor, euId, log = []) {
     if (maduras <= 2 && voltaram.has(dele?.dono)) continue;   // ela volta hoje e colhe
     fila.push({ cmd: { tipo: 'AJUDAR', herdade: p.herdade, tile: p.tile, acao: 'COLHER' }, conta: `salvei: ${p.motivo}` });
   }
+  // 4b. Mutirão: a terra da vila não pode ficar no chão porque alguém sumiu.
+  // O Pipo levanta a Composteira na herdade de quem não aparece há dias, com a
+  // madeira dele, e a pessoa fica devendo o dinheiro pra vila. Uma por passada:
+  // é obra de vizinho, não mutirão de trator — e assim quem voltar encontra uma
+  // novidade de cada vez, não a horta inteira mexida sem ele.
+  //
+  // Está em FORA_DO_TETO (lá no alto), e por isso vai pra frente da fila
+  // esteja ele escrito aqui ou no fim do arquivo — onde eu o pus primeiro, e
+  // onde ele não saía nunca: o teto do dia corta a fila pelo fim, e às 17h de
+  // 03/12 a passada era "2 colher + 9 plantar + mutirão" com 11 vagas. Fica
+  // nesta altura porque é aqui que ele se lê junto do resto do cuidado com a
+  // terra dos outros, não porque a ordem daqui ainda decida algo.
+  if (eu.inventario.madeira >= 5 + 4) {   // 5 da obra, 4 de reserva pro proprio Pipo
+    const alvoMutirao = Object.values(m.herdades).find((her) => {
+      if (!her.dono || her.dono === eu.id) return false;
+      if (her.construcoes.includes('solo')) return false;
+      return diasSem(m, m.jogadores[her.dono]) >= MUTIRAO.sumidoDias;
+    });
+    if (alvoMutirao) {
+      const dono = m.jogadores[alvoMutirao.dono].nome;
+      fila.push({
+        cmd: { tipo: 'MUTIRAO', herdade: alvoMutirao.id, construcao: 'composteira' },
+        conta: `fiz mutirão na terra de ${dono}: levantei a Composteira lá com a minha madeira`,
+      });
+    }
+  }
+
   // 5. Replantar o que ficou vazio — mas o Pipo não corre na frente da família.
   // Se ele já está muito acima de quem mais joga, só planta o que é pedido.
   const maiorHumano = Math.max(...Object.values(m.jogadores).filter((p) => p.id !== euId).map((p) => nivelDe(p.xp ?? 0)), 1);
@@ -218,26 +258,6 @@ function tarefas(motor, euId, log = []) {
   // A família pede farinha, pão e bolo nas encomendas e ninguém tinha forno.
   else if (vaga && !temMoinho && eu.inventario.madeira >= 10 && eu.inventario.moedas >= 40 && nivelDe(eu.xp ?? 0) >= 3) fila.push({ cmd: { tipo: 'CONSTRUIR', construcao: 'moinho' }, conta: 'construí um moinho (trigo vira farinha)' });
   else if (vaga && temMoinho && !temForno && eu.inventario.madeira >= 15 && eu.inventario.pedra >= 5 && eu.inventario.moedas >= 80 && nivelDe(eu.xp ?? 0) >= 5) fila.push({ cmd: { tipo: 'CONSTRUIR', construcao: 'forno' }, conta: 'construí um forno (pão e bolo)' });
-
-  // 7c. Mutirão: a terra da vila não pode ficar no chão porque alguém sumiu.
-  // O Pipo levanta a Composteira na herdade de quem não aparece há dias, com a
-  // madeira dele, e a pessoa fica devendo o dinheiro pra vila. Uma por passada:
-  // é obra de vizinho, não mutirão de trator — e assim quem voltar encontra uma
-  // novidade de cada vez, não a horta inteira mexida sem ele.
-  if (eu.inventario.madeira >= 5 + 4) {   // 5 da obra, 4 de reserva pro proprio Pipo
-    const alvoMutirao = Object.values(m.herdades).find((her) => {
-      if (!her.dono || her.dono === eu.id) return false;
-      if (her.construcoes.includes('solo')) return false;
-      return diasSem(m, m.jogadores[her.dono]) >= MUTIRAO.sumidoDias;
-    });
-    if (alvoMutirao) {
-      const dono = m.jogadores[alvoMutirao.dono].nome;
-      fila.push({
-        cmd: { tipo: 'MUTIRAO', herdade: alvoMutirao.id, construcao: 'composteira' },
-        conta: `fiz mutirão na terra d${/^[aeiou]/i.test(dono) ? 'a' : 'o'} ${dono}: levantei a Composteira dela com a minha madeira`,
-      });
-    }
-  }
 
   // 7d. A cadeia de produção: tirar o que ficou pronto e botar mais pra rodar.
   for (const [maquina, em] of Object.entries(minha.producao ?? {})) {
@@ -349,24 +369,33 @@ async function passada() {
   // própria e não espera o relógio: planta doente não pode esperar.
   const gentisHoje = estado.dia === hojeStr ? (estado.gentisHoje ?? 0) : 0;
   // No ensaio o teto nao vale: nada e enviado, e a graca e justamente VER.
-  const sobra = seco ? MAX_ACOES : Math.max(0, liberado - feitasHoje);
+  const sobraReal = Math.max(0, liberado - feitasHoje);
+  const sobra = seco ? MAX_ACOES : sobraReal;
   const sobraGentil = seco ? MAX_ACOES : Math.max(0, MAX_GENTILEZA - gentisHoje);
-  if (!sobra && !sobraGentil) { console.log(`
+  const todas = tarefas(motor, eu.id, log);
+  const foraDoTeto = todas.filter((t) => FORA_DO_TETO.has(t.cmd.tipo));
+  if (!sobra && !sobraGentil && !foraDoTeto.length) { console.log(`
 😴 ${marca} · o Pipo já fez a parte dele por agora: ${feitasHoje} de ${liberado} liberadas até esta hora (teto ${MAX_DIA}/dia) e ${gentisHoje} gentilezas de ${MAX_GENTILEZA}. Volta na próxima passada.`); if (!seco) gravaEstado({ ...estado, visto: motor.mundo.seq, dia: hojeStr, feitasHoje, gentisHoje }); return; }
 
   // Gentileza primeiro: `tarefas` já põe socorro na frente, e aqui isso se
   // mantém mesmo quando o bolso dele está vazio.
-  const todas = tarefas(motor, eu.id, log);
   const fila = [
+    ...foraDoTeto,
     ...todas.filter((t) => GENTIL.has(t.cmd.tipo)).slice(0, sobraGentil),
-    ...todas.filter((t) => !GENTIL.has(t.cmd.tipo)).slice(0, sobra),
+    ...todas.filter((t) => !GENTIL.has(t.cmd.tipo) && !FORA_DO_TETO.has(t.cmd.tipo)).slice(0, sobra),
   ].slice(0, MAX_ACOES);
   console.log(`\n🌱 ${marca} · ${vila.nome} · ${fila.length ? `${fila.length} coisa(s) pra fazer` : 'nada a fazer, a vila está em dia'}`);
+  const passariam = new Set(seco ? [
+    ...foraDoTeto,
+    ...todas.filter((t) => GENTIL.has(t.cmd.tipo)).slice(0, Math.max(0, MAX_GENTILEZA - gentisHoje)),
+    ...todas.filter((t) => !GENTIL.has(t.cmd.tipo) && !FORA_DO_TETO.has(t.cmd.tipo)).slice(0, sobraReal),
+  ].slice(0, MAX_ACOES) : fila);
+  if (seco) console.log(`   (teto de agora: ${sobraReal} de ${liberado} liberadas, ${feitasHoje} já gastas hoje)`);
   let feitas = 0, gentilezas = 0;
   for (const t of fila) {
-    if (seco) { console.log(`   (seco) ${t.conta}`); continue; }
+    if (seco) { console.log(`   ${passariam.has(t) ? '(seco)' : '(seco, MAS O TETO CORTA)'} ${t.conta}`); continue; }
     const r = await enviar(vila, motor, { ...t.cmd, por: eu.id, data: new Date().toISOString().slice(0, 10) });
-    if (r.ok) { console.log(`   ✓ ${t.conta}`); if (GENTIL.has(t.cmd.tipo)) gentilezas++; else feitas++; }
+    if (r.ok) { console.log(`   ✓ ${t.conta}`); if (FORA_DO_TETO.has(t.cmd.tipo)) { /* fora do teto: nao desconta */ } else if (GENTIL.has(t.cmd.tipo)) gentilezas++; else feitas++; }
     else console.log(`   – ${t.conta}: ${r.erro}`);
   }
   if (!seco) gravaEstado({ ...estado, visto: motor.mundo.seq, ultima: marca, feitas: feitas + gentilezas,
