@@ -1,6 +1,6 @@
 import {
   CULTURAS, PRODUTOS, CONSTRUCOES, OBRAS, CONFIG, SPRITES, TEMPO, PROBLEMAS, MISSOES, XP,
-  nivelDe, precoDe, nomeDe, xpDe, VENDINHA, EMOCOES, FUNDO, METAS, FEIRA,
+  nivelDe, precoDe, nomeDe, xpDe, VENDINHA, EMOCOES, FUNDO, METAS, FEIRA, MUTIRAO,
 } from './conteudo.js';
 import { criarJogador, herdadeDe, herdadeLivre, vizinhas, temConstrucao, obraConcluida, faseDaVila, temObraAberta } from './mundo.js';
 import { rngPara } from './rng.js';
@@ -24,6 +24,18 @@ function alvo(mundo, cmd) {
 function checaBase(mundo, cmd) {
   if (!mundo.jogadores[cmd.por]) return 'jogador não está na vila';
   return null;
+}
+
+/**
+ * Ha quantos dias essa pessoa nao faz nada na vila. O motor nao guarda o log
+ * (ele vive na camada de rede), entao quem responde isso e o carimbo `agiuEm`
+ * que o aplicar() poe em quem age. Sem data ainda: trata como presente, que e
+ * o lado seguro — ninguem leva mutirao na terra por falta de informacao.
+ */
+export function diasSem(mundo, p) {
+  if (!mundo.dataDoDia || !p?.agiuEm) return 0;
+  const dia = (s) => new Date(`${s}T12:00:00Z`).getTime();
+  return Math.max(0, Math.round((dia(mundo.dataDoDia) - dia(p.agiuEm)) / 86400000));
 }
 
 /**
@@ -428,6 +440,57 @@ export const REGRAS = {
         dados: { herdade: her.id, efeito: b.efeito, custo: b.custo, xp: XP.construir },
         comuns: b.poluicao ? { harmonia: -1 } : { harmonia: 1 },
         texto: `${nome(mundo, cmd.por)} construiu ${b.nome} em ${her.nome}. ${b.texto}`,
+      }];
+    },
+  },
+
+  // Mutirao: levantar na terra do outro o que serve a vila inteira. Quem faz
+  // poe a madeira; quem mora la paga o dinheiro, e fica devendo o que nao tem.
+  MUTIRAO: {
+    valida(mundo, cmd) {
+      const erro = checaBase(mundo, cmd);
+      if (erro) return erro;
+      // A trava de data vale por si: toda regra nova re-julga o log inteiro, e
+      // sem ela a Jessica apareceria devendo desde outubro, com a terra da vila
+      // mudando la atras e tudo que veio depois em cascata.
+      if (!mundo.dataDoDia || mundo.dataDoDia < MUTIRAO.desde) return 'mutirão ainda não existe na vila';
+      const her = alvo(mundo, cmd);
+      if (!her) return 'herdade inexistente';
+      if (!her.dono) return 'essa terra não tem dono';
+      if (her.dono === cmd.por) return 'essa herdade é sua — constrói direto';
+      if (!MUTIRAO.podem.includes(cmd.construcao)) return 'mutirão só levanta o que serve a vila inteira';
+      const b = CONSTRUCOES[cmd.construcao];
+      if (!b) return 'construção desconhecida';
+      if (her.construcoes.includes(b.efeito)) return 'já existe uma dessas aqui';
+      if (!b.semVaga && vagasDe(her, mundo) <= 0) return 'a herdade está cheia';
+      const dono = mundo.jogadores[her.dono];
+      const sumido = diasSem(mundo, dono);
+      if (sumido < MUTIRAO.sumidoDias) return `${dono.nome} ainda dá as caras — mutirão é pra terra de quem sumiu`;
+      // Quem faz o mutirao poe o material. O dinheiro e divida do dono.
+      const eu = mundo.jogadores[cmd.por];
+      for (const [rec, qtd] of Object.entries(b.custo)) {
+        if (rec === 'moedas') continue;
+        if ((eu.inventario[rec] ?? 0) < qtd) return `faltam ${qtd - (eu.inventario[rec] ?? 0)} de ${rec}`;
+      }
+      return null;
+    },
+    emite(mundo, cmd) {
+      const her = alvo(mundo, cmd);
+      const b = CONSTRUCOES[cmd.construcao];
+      const dono = mundo.jogadores[her.dono];
+      const devido = b.custo.moedas ?? 0;
+      const pago = Math.max(0, Math.min(dono.inventario.moedas ?? 0, devido));
+      const divida = devido - pago;
+      const materiais = Object.fromEntries(Object.entries(b.custo).filter(([rec]) => rec !== 'moedas'));
+      const comQuem = `${nome(mundo, cmd.por)} levantou ${b.nome} em ${her.nome} com o material dele`;
+      return [{
+        tipo: 'MUTIRAO_FEITO',
+        ator: cmd.por,
+        dados: { herdade: her.id, dono: dono.id, efeito: b.efeito, materiais, pago, divida, xp: XP.construir },
+        comuns: { harmonia: 2 },
+        texto: divida
+          ? `${comQuem}. ${dono.nome} ficou devendo ${divida} G pra vila.`
+          : `${comQuem}. ${dono.nome} pagou ${pago} G pra vila.`,
       }];
     },
   },

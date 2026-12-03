@@ -11,9 +11,9 @@
 import { readFileSync, writeFileSync, appendFileSync, existsSync } from 'node:fs';
 import { abrirVila, enviar } from './vila-remota.mjs';
 import { visao } from '../src/engine/apresentador.js';
-import { vagasDe } from '../src/engine/regras.js';
+import { vagasDe, diasSem } from '../src/engine/regras.js';
 import { projetar, estaMadura } from '../src/engine/tempo.js';
-import { CULTURAS, PRODUTOS, EMOCOES, nivelDe, precoDe, FEIRA } from '../src/engine/conteudo.js';
+import { CULTURAS, PRODUTOS, EMOCOES, nivelDe, precoDe, FEIRA, MUTIRAO } from '../src/engine/conteudo.js';
 import { dataLocal, diasPendentes, comandoDoDia } from '../src/engine/calendario.js';
 
 const args = process.argv.slice(2);
@@ -218,6 +218,26 @@ function tarefas(motor, euId, log = []) {
   // A família pede farinha, pão e bolo nas encomendas e ninguém tinha forno.
   else if (vaga && !temMoinho && eu.inventario.madeira >= 10 && eu.inventario.moedas >= 40 && nivelDe(eu.xp ?? 0) >= 3) fila.push({ cmd: { tipo: 'CONSTRUIR', construcao: 'moinho' }, conta: 'construí um moinho (trigo vira farinha)' });
   else if (vaga && temMoinho && !temForno && eu.inventario.madeira >= 15 && eu.inventario.pedra >= 5 && eu.inventario.moedas >= 80 && nivelDe(eu.xp ?? 0) >= 5) fila.push({ cmd: { tipo: 'CONSTRUIR', construcao: 'forno' }, conta: 'construí um forno (pão e bolo)' });
+
+  // 7c. Mutirão: a terra da vila não pode ficar no chão porque alguém sumiu.
+  // O Pipo levanta a Composteira na herdade de quem não aparece há dias, com a
+  // madeira dele, e a pessoa fica devendo o dinheiro pra vila. Uma por passada:
+  // é obra de vizinho, não mutirão de trator — e assim quem voltar encontra uma
+  // novidade de cada vez, não a horta inteira mexida sem ele.
+  if (eu.inventario.madeira >= 5 + 4) {   // 5 da obra, 4 de reserva pro proprio Pipo
+    const alvoMutirao = Object.values(m.herdades).find((her) => {
+      if (!her.dono || her.dono === eu.id) return false;
+      if (her.construcoes.includes('solo')) return false;
+      return diasSem(m, m.jogadores[her.dono]) >= MUTIRAO.sumidoDias;
+    });
+    if (alvoMutirao) {
+      const dono = m.jogadores[alvoMutirao.dono].nome;
+      fila.push({
+        cmd: { tipo: 'MUTIRAO', herdade: alvoMutirao.id, construcao: 'composteira' },
+        conta: `fiz mutirão na terra d${/^[aeiou]/i.test(dono) ? 'a' : 'o'} ${dono}: levantei a Composteira dela com a minha madeira`,
+      });
+    }
+  }
 
   // 7d. A cadeia de produção: tirar o que ficou pronto e botar mais pra rodar.
   for (const [maquina, em] of Object.entries(minha.producao ?? {})) {

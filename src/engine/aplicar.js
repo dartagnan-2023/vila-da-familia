@@ -1,4 +1,4 @@
-import { CONFIG, FEIRA } from './conteudo.js';
+import { CONFIG, FEIRA, MUTIRAO } from './conteudo.js';
 import { limita } from './mundo.js';
 import { gerarEncomenda, metaDaSemana, cumpriramACota } from './regras.js';
 import { diaDaSemana } from './tempo.js';
@@ -226,6 +226,18 @@ const REDUCERS = {
     xp(mundo, ev.ator, d.xp);
   },
 
+  MUTIRAO_FEITO(mundo, ev, d) {
+    h(mundo, d.herdade).construcoes.push(d.efeito);
+    const quem = j(mundo, ev.ator), dono = j(mundo, d.dono);
+    for (const [rec, qtd] of Object.entries(d.materiais)) quem.inventario[rec] -= qtd;
+    // O que o dono tinha, a vila pega. O que faltou vira divida — nunca saldo
+    // negativo, que trancaria ele fora do jogo no dia em que voltasse.
+    dono.inventario.moedas -= d.pago;
+    dono.divida = (dono.divida ?? 0) + d.divida;
+    mundo.vila.fundo = (mundo.vila.fundo ?? 0) + d.pago;
+    xp(mundo, ev.ator, d.xp);
+  },
+
   PRODUZINDO(mundo, ev, d) {
     const p = j(mundo, ev.ator);
     for (const [k, q] of Object.entries(d.entrada)) {
@@ -367,6 +379,18 @@ const REDUCERS = {
     mundo.estacao = d.estacao;
     mundo.diaDaEstacao = d.diaDaEstacao;
     mundo.clima = d.clima;
+    // A vila cobra quem deve, um pouco por dia e so do que a pessoa tem na
+    // mao. Nunca deixa no zero sem nada: quem volta devendo precisa conseguir
+    // plantar no mesmo dia, senao a divida vira muro em vez de historia.
+    for (const p of Object.values(mundo.jogadores)) {
+      if (!p.divida) continue;
+      const sobra = Math.max(0, (p.inventario.moedas ?? 0) - MUTIRAO.cobraPorDia);
+      const paga = Math.min(p.divida, sobra, MUTIRAO.cobraPorDia);
+      if (paga <= 0) continue;
+      p.inventario.moedas -= paga;
+      p.divida -= paga;
+      mundo.vila.fundo = (mundo.vila.fundo ?? 0) + paga;
+    }
   },
 
   CHUVA_MOLHOU(mundo, ev, d) {
@@ -418,6 +442,10 @@ export function aplicar(mundo, ev) {
   const fn = REDUCERS[ev.tipo];
   if (!fn) throw new Error(`evento sem reducer: ${ev.tipo}`);
   fn(mundo, ev, ev.dados ?? {});
+  // Carimbo de quem deu as caras e quando. O motor nao guarda o log — ele vive
+  // na camada de rede — entao este e o unico jeito de uma regra saber que
+  // alguem sumiu. Sai do proprio log, igual pra todo mundo que reproduzir.
+  if (ev.ator && mundo.jogadores[ev.ator] && mundo.dataDoDia) mundo.jogadores[ev.ator].agiuEm = mundo.dataDoDia;
   fecharFeira(mundo, ev);
 }
 

@@ -35,6 +35,11 @@ export function visao(mundoCru, jogadorId, agora = mundoCru.agora) {
       id: eu.id, nome: eu.nome, sprite: eu.sprite,
       nivel: nv, xp: (eu.xp ?? 0) - xpParaNivel(nv), xpMax: xpParaNivel(nv + 1) - xpParaNivel(nv), xpTotal: eu.xp ?? 0,
       moedas: eu.inventario.moedas, madeira: eu.inventario.madeira, pedra: eu.inventario.pedra,
+      // O que ela deve pra vila, e o saldo como ela sente: negativo. As moedas
+      // em si nunca ficam negativas, senao plantar trava — mas esconder a
+      // divida seria pior que a divida.
+      divida: eu.divida ?? 0,
+      saldoReal: (eu.inventario.moedas ?? 0) - (eu.divida ?? 0),
       terra: minha ? Math.max(0, minha.fertilidade - minha.poluicao) : 0,
       machadoEm: Math.max(0, (eu.descanso?.machado ?? 0) - mundo.agora),
       picaretaEm: Math.max(0, (eu.descanso?.picareta ?? 0) - mundo.agora),

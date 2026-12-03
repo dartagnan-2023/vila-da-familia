@@ -251,7 +251,7 @@ function pinta() {
 
   $('topo').innerHTML = `
     <div class="nivel" style="--xp:${Math.round((h.xp / h.xpMax) * 100)}%" title="nível ${h.nivel}"><span>${h.nivel}</span></div>
-    <button class="pill" data-acao="celeiro" title="celeiro e vendinha">🪙 ${h.moedas}</button>
+    <button class="pill${h.divida ? ' devendo' : ''}" data-acao="celeiro" title="${h.divida ? `você deve ${h.divida} 🪙 pra vila` : 'celeiro e vendinha'}">🪙 ${h.divida ? `${h.moedas} · −${h.divida}` : h.moedas}</button>
     <button class="redondo empurra" data-acao="familia-config" title="convidar, avisos">👥</button>
     <button class="redondo" data-acao="pendencias" title="o que tem pra fazer">📬${pend.length ? `<b>${pend.length}</b>` : ''}</button>`;
 
@@ -515,6 +515,7 @@ function folhaCeleiro() {
     <div class="lista">${v.vendinha.filter((l) => !l.minha).map((l) => `<div class="item ${l.util ? '' : ''}"><span class="ic">${l.icone}</span><span class="txt"><b>${l.qtd} ${esc(l.nome.toLowerCase())}</b>de ${esc(l.vendedor)}${l.util ? ' · <span style="color:var(--good)">fecha um pedido seu</span>' : ''}</span><button class="btn" data-acao="comprar" data-de="${l.de}" data-lote="${l.lote}" ${l.possoPagar ? '' : 'disabled'}>${l.preco} 🪙</button></div>`).join('') || '<p>Nada à venda agora.</p>'}</div>
     ${v.vendinha.some((l) => l.minha) ? `<h3>À venda por você</h3><div class="lista">${v.vendinha.filter((l) => l.minha).map((l) => `<div class="item"><span class="ic">${l.icone}</span><span class="txt"><b>${l.qtd} ${esc(l.nome.toLowerCase())}</b>por ${l.preco} 🪙</span><button class="btn fraco" data-acao="retirar" data-lote="${l.lote}">Tirar</button></div>`).join('')}</div>` : ''}
     <h3>Seu celeiro <span class="mini">· ${v.hud.moedas} 🪙 no bolso</span></h3>
+    ${v.hud.divida ? `<p class="aviso-divida">🤝 A vila levantou benfeitoria na sua terra enquanto você não estava. Você deve <b>${v.hud.divida} 🪙</b> pro caixa da família — sai um pouco por dia, do que sobrar. Dá pra jogar normal.</p>` : ''}
     <div class="lista">${v.hud.colheita.map((c) => { const livre = Math.max(0, c.qtd - (reservado[c.cultura] ?? 0)); return `<div class="item duas"><span class="ic">${c.icone}</span><span class="txt"><b>${c.qtd} ${esc(c.nome.toLowerCase())}</b>${reservado[c.cultura] ? `${Math.min(c.qtd, reservado[c.cultura])} guardado(s) pra um pedido · ` : ''}feira paga ${c.preco} 🪙 cada</span>
       <span class="acoes"><button class="btn fraco" data-acao="anunciar" data-item="${c.cultura}" ${livre ? '' : 'disabled'}>🏪 Pra família</button><button class="btn fraco" data-acao="vender" data-item="${c.cultura}" data-qtd="${livre}" ${livre ? '' : 'disabled'}>Feira ${livre ? `${livre * c.preco} 🪙` : ''}</button></span></div>`; }).join('') || '<p>Celeiro vazio. Colhe alguma coisa primeiro.</p>'}</div>
     <p class="mini" style="margin-top:10px">Vender pra família põe na vendinha por 1,5× o preço da feira (${v.minhaVendinha.lotes}/${v.minhaVendinha.maximo} lotes). "Feira" vende na hora pelo preço de feira, guardando o que seus pedidos precisam.</p>`);

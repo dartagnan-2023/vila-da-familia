@@ -183,6 +183,27 @@ export const METAS = [
   { chave: 'plantios',   cota: 12, texto: 'encher os canteiros',           unidade: 'plantios' },
 ];
 
+// ---------------------------------------------------------------------------
+// O mutirao: a vila nao para porque alguem sumiu.
+//
+// Hoje a terra da vila esta em 1 de 100 e falta exatamente a Composteira de
+// duas pessoas que nao abrem o jogo. Cobrar no mural nao resolve: o mural so e
+// lido por quem ja entrou. Entao quem esta aqui levanta a benfeitoria na terra
+// de quem nao aparece, com a madeira do proprio bolso, e a pessoa fica devendo
+// o dinheiro pra vila.
+//
+// A divida NAO entra em `moedas`. Plantar exige `moedas >= semente`, entao
+// saldo negativo de verdade tranca a pessoa fora do jogo justamente no dia em
+// que ela volta — o contrario do que o mutirao existe pra fazer. Fica em campo
+// proprio, aparece como saldo negativo, e a vila desconta um pouco por dia.
+// ---------------------------------------------------------------------------
+export const MUTIRAO = {
+  desde: '2026-12-03',    // antes disto ninguem devia nada: o passado fica como estava
+  sumidoDias: 3,          // so na terra de quem nao da as caras ha 3 dias
+  podem: ['composteira'], // so o que serve a vila inteira, nunca o que so enriquece o dono
+  cobraPorDia: 5,         // quanto a vila desconta por dia de quem esta devendo
+};
+
 export const FEIRA = {
   desde: '2026-11-09',  // antes disto a Feira nao existia: o passado fica como estava
   pessoasMin: 2,
