@@ -1,1 +1,1 @@
-export const VERSAO = '20261203133453';
+export const VERSAO = '20261203184553';
