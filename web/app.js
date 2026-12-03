@@ -94,6 +94,26 @@ async function fundar(nomeVila, nomeJogador) {
   await abrirVila(chave, nomeJogador);
 }
 
+// Entrar na vila é a coisa mais lenta do jogo: achar a vila, baixar o log
+// inteiro (hoje 7.743 comandos, que o servidor entrega de mil em mil — oito
+// idas e voltas) e reproduzir o mundo todo. Medido daqui, cabeado: 6,5 s.
+//
+// E a tela não dizia nada disso. "Cliquei várias vezes na vila e não abria,
+// nem dava mensagem de erro." Claro: o botão seguia clicável e cada clique
+// chamava abrirVila() de novo, que fecha o transporte e troca o motor — por
+// cima da entrada que ainda estava no meio do caminho. Clicar mais atrapalha
+// em vez de ajudar, e é exatamente o que qualquer pessoa faz quando a tela
+// fica muda. Agora o primeiro clique mostra que está trabalhando e os outros
+// pegam carona nele em vez de começarem uma entrada nova.
+let entrando = null;
+function entradaUnica(rotulo, fn) {
+  if (entrando) return entrando;
+  const esperando = toast(rotulo, 'demora');
+  document.body.classList.add('ocupado');
+  entrando = (async () => { try { return await fn(); } finally { esperando.remove(); document.body.classList.remove('ocupado'); entrando = null; } })();
+  return entrando;
+}
+
 async function usarChave(digitada, nomeJogador) {
   const lida = lerChave(extrairChave(digitada) ?? digitada);
   if (!lida.valida) return toast(lida.erro, 'ruim');
@@ -780,12 +800,24 @@ function folhaFamiliaConfig() {
 }
 
 // --- feedback -----------------------------------------------------------------
+// Erro não tem prazo de validade. "Quando abriu veio um toast lá embaixo,
+// vermelho, falando algo sobre não conseguir carregar, mas não deu tempo de
+// ler" — e não daria mesmo: 2600 ms, o mesmo tempo de um "colheu trigo", numa
+// linha só com reticências cortando o resto. Um erro que ninguém consegue ler
+// é um erro que não existe pra gente, e era justamente o que ia explicar por
+// que a vila não abria. Agora o vermelho fica na tela até alguém tocar nele.
 function toast(t, tipo = '', aoClicar = null) {
-  const d = document.createElement(aoClicar ? 'button' : 'div');
-  d.className = `toast ${tipo}`; d.textContent = aoClicar ? `${t} ›` : t;
+  const fica = tipo === 'ruim' || tipo === 'demora';
+  // Um vermelho de cada vez: ficar na tela não pode virar pilha de vermelho.
+  if (fica) for (const velho of $('phone').querySelectorAll('.toast.ruim, .toast.demora')) velho.remove();
+  const d = document.createElement(aoClicar || fica ? 'button' : 'div');
+  d.className = `toast ${tipo}`;
+  d.textContent = aoClicar ? `${t} ›` : tipo === 'ruim' ? `${t}  ✕` : t;
   if (aoClicar) d.onclick = () => { d.remove(); aoClicar(); };
+  else if (tipo === 'ruim') d.onclick = () => d.remove();
   $('phone').appendChild(d);
-  setTimeout(() => d.remove(), aoClicar ? 9000 : 2600);
+  if (!fica) setTimeout(() => d.remove(), aoClicar ? 9000 : 2600);
+  return d;
 }
 function moeda(x, y, n) {
   if (!n) return;
@@ -845,8 +877,8 @@ document.addEventListener('click', async (e) => {
   const d = alvo.dataset;
   const v = app.motor && app.eu ? v_() : null;
   const acoes = {
-    'usar-chave': () => { const nome = $('in-nome').value.trim(); if (!nome) return toast('diga seu nome primeiro', 'ruim'); usarChave($('in-chave').value, nome); },
-    'abrir-vila': () => abrirVila(d.chave, $('in-nome')?.value.trim() || null),
+    'usar-chave': () => { const nome = $('in-nome').value.trim(); if (!nome) return toast('diga seu nome primeiro', 'ruim'); entradaUnica('procurando a vila…', () => usarChave($('in-chave').value, nome)); },
+    'abrir-vila': () => entradaUnica('abrindo a vila…', () => abrirVila(d.chave, $('in-nome')?.value.trim() || null)),
     fundar: () => { const vila = $('in-vila').value.trim(), nome = $('in-nome').value.trim(); const k = extrairChave(vila); if (k) return usarChave(k, nome); if (!vila || !nome) return toast('preencha o nome da vila e o seu', 'ruim'); fundar(vila, nome); },
     fecha, vai: () => { fecha(); if (desktop()) { app.tela = { 'sec-minha': 'horta', 'sec-rua': 'lojas', 'sec-familia': 'familia', 'sec-feed': 'feed', 'sec-obra': 'horta' }[d.alvo] ?? app.tela; pinta(); } $(d.alvo)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); },
     tela: () => { app.tela = d.tela || null; pinta(); },
@@ -1239,5 +1271,7 @@ registraCarteiro();
 telaEntrada();
 {
   const ultima = localStorage.getItem('vila:ultima');
-  if (!chaveDaUrl() && ultima && vilasSalvas().some((x) => x.chave === ultima)) abrirVila(ultima, null);
+  // Pela mesma porta dos cliques: assim o botão da vila na tela de entrada
+  // pega carona nesta abertura em vez de começar outra por cima dela.
+  if (!chaveDaUrl() && ultima && vilasSalvas().some((x) => x.chave === ultima)) entradaUnica('abrindo a vila…', () => abrirVila(ultima, null));
 }

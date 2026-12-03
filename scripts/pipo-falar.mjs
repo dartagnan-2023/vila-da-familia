@@ -23,9 +23,47 @@ if (!chave || !acao) {
   process.exit(1);
 }
 
-const { vila, motor } = await abrirVila(chave);
+const { vila, log, motor } = await abrirVila(chave);
 const eu = Object.values(motor.mundo.jogadores).find((p) => p.nome === 'Pipo');
 if (!eu) { console.error('O Pipo não está nessa vila.'); process.exit(1); }
+
+// ---------------------------------------------------------------------------
+// Duas travas pro mural — e só pro mural (recado sem --para). Recado com nome
+// é resposta a alguém e nunca é spam; mural é megafone.
+//
+// Honestidade sobre a origem disto: eu vim consertar um spam do Pipo que NÃO
+// existe. A mesma cobrança da Composteira aparece 11 vezes no mural, mas é do
+// Leandro — os 6 murais do Pipo em dois meses são todos diferentes. Fica assim
+// mesmo porque a regra é certa e quem pode quebrá-la sou eu: o mural do Pipo é
+// escrito pelo modelo na tarefa de hora em hora, e a única barreira era um
+// "não repita o que já disse" no SKILL.md. Pedido a modelo falha calado.
+//
+// A segunda trava é a frase do Leandro: "tou só cobrando, mas ninguém entra,
+// então a cobrança não se sustenta". Uma linha no mural espera ser lida;
+// enquanto ninguém passa, a próxima não acrescenta nada — só empilha. Quando
+// alguém voltar, o Pipo fala de novo, uma vez. (O mural alcança só quem já
+// abriu o jogo; pra chamar quem está fora existe o pipo:avisar, que vai no
+// celular. Cobrança no mural é megafone apontado pra sala vazia.)
+// ---------------------------------------------------------------------------
+function travaDoMural() {
+  const meusMurais = log.filter((c) => c.tipo === 'RECADO' && !c.para && c.por === eu.id);
+
+  const igual = meusMurais.find((c) => c.texto?.trim() === texto.trim());
+  if (igual) {
+    const quando = igual.em ? new Date(igual.em).toLocaleDateString('pt-BR') : 'antes';
+    return `o Pipo já disse exatamente isso no mural (${quando}). Repetir não avisa ninguém, só empilha.`;
+  }
+
+  const ultimo = meusMurais.at(-1);
+  if (!ultimo) return null;                       // primeira vez: pode falar
+  const alguemPassou = log.some((c) => c.ordem > ultimo.ordem && c.por !== eu.id);
+  if (!alguemPassou) {
+    const quando = ultimo.em ? new Date(ultimo.em).toLocaleDateString('pt-BR') : 'antes';
+    return `ninguém entrou na vila desde o último mural do Pipo (${quando}) — aquela linha ainda não foi lida por ninguém. Falar de novo é gritar em sala vazia.`;
+  }
+  return null;
+}
+
 
 const acha = (nome) => {
   if (!nome) return undefined;
@@ -42,5 +80,23 @@ const cmds = {
 };
 if (acao === 'recado' && !texto) { console.error('faltou o texto do recado'); process.exit(1); }
 
-const r = await enviar(vila, motor, { ...cmds[acao](), por: eu.id, data: new Date().toISOString().slice(0, 10) });
+if (acao === 'recado' && !para && !args.includes('--forcar')) {
+  const impede = travaDoMural();
+  if (impede) {
+    console.error(`✗ não mandei: ${impede}`);
+    console.error('  (se for mesmo pra mandar, repita com --forcar)');
+    process.exit(2);
+  }
+}
+
+const pronto = { ...cmds[acao](), por: eu.id, data: new Date().toISOString().slice(0, 10) };
+
+// --ensaio: passa pelas travas e mostra o que sairia, sem escrever no log da
+// vila. É o que torna a trava do mural testável sem sujar o mural pra testar.
+if (args.includes('--ensaio')) {
+  console.log(`(ensaio) passaria: ${JSON.stringify(pronto)}`);
+  process.exit(0);
+}
+
+const r = await enviar(vila, motor, pronto);
 console.log(r.ok ? `✓ ${r.eventos?.[0]?.texto ?? 'feito'}` : `✗ ${r.erro}`);

@@ -144,6 +144,9 @@
   .pipo-x{position:absolute;right:10px;top:10px;width:26px;height:26px;border-radius:50%;background:rgba(255,255,255,.16);font-weight:900;font-size:13px}
   .toast.bom{background:var(--good)}
   body.ocupado .canteiro,body.ocupado .loja,body.ocupado .ferramentas button,body.ocupado .rodape button{pointer-events:none;opacity:.7}
+  /* Enquanto a vila carrega, os botões de entrar ficam apagados — mas os
+     campos de texto continuam vivos, pra ninguém perder o que está digitando. */
+  body.ocupado .entrada button{pointer-events:none;opacity:.6}
   .moeda{position:absolute;font-family:"Baloo 2";font-weight:800;font-size:22px;color:var(--gold);text-shadow:0 2px 0 var(--orange2);z-index:30;animation:voa 1s forwards;pointer-events:none}
   @keyframes voa{to{transform:translateY(-70px);opacity:0}}
   .guia{position:absolute;left:12px;right:12px;bottom:calc(96px + env(safe-area-inset-bottom,0px));background:var(--ink);color:#fff;border-radius:16px;padding:12px 14px;z-index:15;font-weight:700;font-size:15px;display:flex;gap:10px;align-items:center;box-shadow:var(--shadow);animation:sobe .3s}
@@ -254,7 +257,12 @@
   .campo{width:100%;font-weight:700;padding:12px 14px;border-radius:14px;border:2px solid var(--paper2);background:#fff;color:var(--ink);margin-bottom:8px;font-size:16px}
   .chave{font-family:"Baloo 2";font-weight:800;font-size:22px;text-align:center;letter-spacing:.04em;background:var(--paper2);border-radius:14px;padding:10px;user-select:all;margin:6px 0 10px}
   .mini{font-size:12px;color:var(--ink2);font-weight:700}
+  /* Erro e espera ficam na tela, então podem ocupar o espaço que precisarem:
+     cortar a mensagem numa linha só com reticências escondia justamente a
+     parte que dizia o que deu errado. */
+  .toast.ruim,.toast.demora{white-space:normal;line-height:1.3;max-width:88%;text-align:center;text-overflow:clip}
   .toast.ruim{background:var(--red)}
+  .toast.demora{background:var(--ink);opacity:.95}
   .entrada{position:absolute;inset:0;z-index:40;background:var(--grass);display:flex;align-items:center;justify-content:center;padding:16px;overflow-y:auto}
   .entrada .caixa{background:var(--paper);border-radius:22px;padding:20px;width:100%;max-width:400px;box-shadow:var(--shadow)}
   .entrada h1{font-family:"Baloo 2";font-weight:800;font-size:28px;margin:0;text-align:center}
