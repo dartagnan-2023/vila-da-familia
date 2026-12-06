@@ -38,8 +38,17 @@ const GENTIL = new Set(['AJUDAR', 'PRESENTEAR', 'ABRACAR']);
  * limita sozinho: a rotina acha no maximo UM alvo por passada, e so existe
  * alvo enquanto alguem esta sumido ha 3 dias sem composteira — na Vila Gomes,
  * duas vezes na vida inteira.
+ *
+ * Mesma doenca do mutirao, segundo caso: GUARDAR e a secao 10, a ULTIMA, e
+ * por isso nunca aconteceu uma vez. Em todo o log da vila ha 16 GUARDAR e o
+ * ultimo e de 30/11, do Leandro — nenhum do Pipo, nunca. Enquanto isso ele
+ * acumulou 2453 G parados no bolso dele, 2153 acima da reserva, exatamente o
+ * contrario do que a secao 10 diz querer ("o caixa e pra quem precisa").
+ * Guardar nao e dominar a vila: e dar o dinheiro pra familia. Sai do teto.
+ * Tambem se limita sozinho — depois de depositar sobra menos de 50 e o
+ * comando so volta a fila quando ele junta outra vez.
  */
-const FORA_DO_TETO = new Set(['MUTIRAO']);
+const FORA_DO_TETO = new Set(['MUTIRAO', 'GUARDAR']);
 
 /** O dia da família, não o de Greenwich: com toISOString o dia virava às 21h. */
 function diaLocal(d = new Date()) {
