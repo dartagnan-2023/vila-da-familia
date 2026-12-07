@@ -65,7 +65,15 @@ const linkWhatsApp = (texto) => `https://wa.me/?text=${encodeURIComponent(texto)
 
 function telaEntrada() {
   const vilas = vilasSalvas();
-  const convite = chaveDaUrl();
+  // Um aviso do Pipo chega com ?chave=... na URL, e essa chave e a da MINHA
+  // vila — nao um convite. A tela lia qualquer chave na URL como convite e
+  // pedia nome de novo: "sou levado pra essa tela, como se fosse pra eu criar
+  // um user novo (inclusive foi esse o problema que me fez criar o usuario
+  // lelecs)" (Leandro, 07/12). Convite so e convite se eu ainda nao tiver
+  // gente nessa vila — e, se tiver, a lista "Voltar pra vila" volta a
+  // aparecer em vez de sumir atras do convite.
+  const naUrl = chaveDaUrl();
+  const convite = naUrl && !vilas.some((v) => v.chave === naUrl && v.eu) ? naUrl : null;
   $('entrada').hidden = false;
   $('entrada').innerHTML = `
   <div class="caixa">
@@ -1282,5 +1290,11 @@ telaEntrada();
   const ultima = localStorage.getItem('vila:ultima');
   // Pela mesma porta dos cliques: assim o botão da vila na tela de entrada
   // pega carona nesta abertura em vez de começar outra por cima dela.
-  if (!chaveDaUrl() && ultima && vilasSalvas().some((x) => x.chave === ultima)) entradaUnica('abrindo a vila…', () => abrirVila(ultima, null));
+  // Chave na URL que ja e minha (o toque no aviso do Pipo): entra direto, sem
+  // perguntar nome nenhum. Chave de vila estranha: ai sim e convite, e a tela
+  // de entrada fica de pe esperando o nome.
+  const naUrl = chaveDaUrl();
+  const minha = naUrl && vilasSalvas().some((x) => x.chave === naUrl && x.eu) ? naUrl : null;
+  const abrir = minha ?? (!naUrl && ultima && vilasSalvas().some((x) => x.chave === ultima) ? ultima : null);
+  if (abrir) entradaUnica('abrindo a vila…', () => abrirVila(abrir, null));
 }
