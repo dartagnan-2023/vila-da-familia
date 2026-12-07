@@ -758,7 +758,15 @@ function folhaMaquina(maquina) {
     ${q.fila.length ? `<div class="fila">${q.fila.map((x) => `<span class="posto ${x.pronto ? 'pronto' : ''}" title="${esc(x.nome)} · ${esc(x.rotuloFalta)}">${x.icone}<small>${esc(x.rotuloFalta)}</small></span>`).join('')}${Array.from({ length: q.cabem }, () => '<span class="posto vago">+</span>').join('')}</div>` : ''}
     <div class="lista">${q.receitas.map((r) => {
       const cabe = q.cabem > 0;
-      return `<div class="item ${r.podeFazer && cabe ? '' : 'apagado'}"><span class="ic">${r.icone}</span><span class="txt"><b>${esc(r.nome)}</b>${esc(r.entradaTexto)} · ${r.minutos} min · vale ${r.preco} 🪙</span>${r.podeFazer && cabe ? `<button class="btn" data-acao="cmd" data-tipo="PRODUZIR" data-produto="${r.chave}" data-maquina="${maquina}">${q.fila.length ? '+ Fila' : 'Fazer'}</button>` : ''}</div>`;
+      // O botao fica SEMPRE, e diz por que nao da. Antes ele simplesmente nao
+      // era emitido, e sumir calado parece defeito: o Leandro achou que o jogo
+      // tinha crashado ("sumiu o botao de fazer pao ou bolo") quando na verdade
+      // ele tinha acabado de encher as duas maquinas. Dois motivos, nessa ordem:
+      // sem vaga na fila vem antes de falta de insumo, porque mesmo com insumo
+      // na mao a fila cheia manda.
+      const motivo = !cabe ? `fila cheia (${q.fila.length}/${q.fila.length + q.cabem})`
+        : r.podeFazer ? '' : `falta ${r.faltaTexto}`;
+      return `<div class="item ${motivo ? 'apagado' : ''}"><span class="ic">${r.icone}</span><span class="txt"><b>${esc(r.nome)}</b>${esc(r.entradaTexto)} · ${r.minutos} min · vale ${r.preco} 🪙${motivo ? `<small class="motivo">⛔ ${esc(motivo)}</small>` : ''}</span><button class="btn" ${motivo ? 'disabled' : ''} title="${esc(motivo || r.nome)}" data-acao="cmd" data-tipo="PRODUZIR" data-produto="${r.chave}" data-maquina="${maquina}">${q.fila.length ? '+ Fila' : 'Fazer'}</button></div>`;
     }).join('')}</div>
     <p class="mini" style="margin-top:10px">${q.cabem ? `Cabem mais ${q.cabem} na fila — eles saem um atrás do outro sozinhos.` : 'Fila cheia. Pega o que estiver pronto pra abrir espaço.'}</p>`);
 }

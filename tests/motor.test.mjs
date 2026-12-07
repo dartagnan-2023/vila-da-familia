@@ -738,5 +738,34 @@ await teste('maduraEm guarda quando a planta ficou madura, nao quando o relogio 
   ok(manda(m, { tipo: 'AJUDAR', por: 'bia', herdade: her.id, tile: 0, acao: 'COLHER' }).ok, 'e poder ajudar');
 });
 
+// A tela escondia o botao de produzir sem dizer por que, e sumir calado
+// parece defeito: "sumiu o botao de fazer pao ou bolo... acho que crashou
+// alguma coisa" (Leandro, 07/12). Nao tinha crashado — o forno dele estava
+// com 5 na fila e a farinha tinha zerado, e o jogo nao disse nenhuma das
+// duas coisas. faltaTexto e o que a tela mostra no lugar do silencio, entao
+// ele precisa dizer QUANTO falta, nao so que falta.
+await teste('a visao diz quanto falta pra fazer o produto, nao so que nao da', () => {
+  const m = vilaCom('Ana');
+  daXp(m, 'ana', xpParaNivel(5));
+  m.mundo.jogadores.ana.inventario = { madeira: 40, pedra: 10, moedas: 200 };
+  ok(manda(m, { tipo: 'CONSTRUIR', por: 'ana', construcao: 'moinho' }).ok);
+  const receita = () => visao(m.mundo, 'ana').minhaHerdade.maquinas[0].receitas[0];
+
+  // Celeiro vazio: faltam os 2 trigos inteiros.
+  m.mundo.jogadores.ana.colheita.trigo = 0;
+  igual(receita().podeFazer, false, 'sem trigo nenhum nao da');
+  igual(receita().faltaTexto, '2 trigo');
+
+  // Um trigo no celeiro: falta UM, nao dois. Esse era o numero que a tela
+  // nao tinha como mostrar, porque so existia o booleano podeFazer.
+  m.mundo.jogadores.ana.colheita.trigo = 1;
+  igual(receita().faltaTexto, '1 trigo', 'tem que descontar o que ja esta no celeiro');
+
+  // Com o que precisa, nao falta nada e o motivo some da tela.
+  m.mundo.jogadores.ana.colheita.trigo = 2;
+  igual(receita().podeFazer, true);
+  igual(receita().faltaTexto, '', 'sem falta, sem motivo escrito');
+});
+
 console.log(`\n${passou} passaram, ${falhou} falharam\n`);
 process.exit(falhou ? 1 : 0);

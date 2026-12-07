@@ -150,6 +150,15 @@ function herdadeView(mundo, h, eu) {
         chave: k, nome: p.nome, icone: iconeDe(k), minutos: p.minutos, preco: p.preco,
         entradaTexto: Object.entries(p.entrada).map(([i, q]) => `${q} ${nomeDe(i).toLowerCase()}`).join(' + '),
         podeFazer: Object.entries(p.entrada).every(([i, q]) => (eu.colheita[i] ?? 0) >= q),
+        // Quanto falta, com numero. A tela sabia dizer "nao da" e escondia o
+        // botao calada: "sumiu o botao de fazer pao ou bolo... acho que
+        // crashou alguma coisa" (Leandro, 07/12). Nao tinha crashado nada —
+        // o forno estava com 5 na fila e a farinha tinha zerado, e o jogo
+        // nao disse nenhuma das duas coisas. Agora diz.
+        faltaTexto: Object.entries(p.entrada)
+          .filter(([i, q]) => (eu.colheita[i] ?? 0) < q)
+          .map(([i, q]) => `${q - (eu.colheita[i] ?? 0)} ${nomeDe(i).toLowerCase()}`)
+          .join(' + '),
       }));
       return {
         maquina: m, nome: CONSTRUCOES[m].nome, icone: ICONE_CONSTRUCAO[m],
