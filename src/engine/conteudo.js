@@ -60,7 +60,7 @@ export const CONSTRUCOES = {
   forno:       { nome: 'Forno',       nivel: 5, custo: { madeira: 15, pedra: 5, moedas: 80 }, efeito: 'forno', texto: 'Assa pão (5 min) e bolo (12 min) com farinha.' },
   poco:        { nome: 'Poço',        nivel: 2, custo: { madeira: 8,  moedas: 20 }, efeito: 'agua',      texto: 'Cuidar da sede consome metade da água comum.' },
   colmeia:     { nome: 'Colmeia',     nivel: 4, custo: { madeira: 6,  moedas: 15 }, efeito: 'poliniza',  texto: '+15% de colheita para as herdades VIZINHAS.' },
-  composteira: { nome: 'Composteira', nivel: 3, custo: { madeira: 5,  moedas: 10 }, efeito: 'solo', semVaga: true, texto: 'Recupera 2 de fertilidade por dia e devolve 3 de terra pra vila. Não ocupa vaga.' },
+  composteira: { nome: 'Composteira', nivel: 3, custo: { madeira: 5,  moedas: 10 }, efeito: 'solo', semVaga: true, texto: 'Soma 3 de fertilidade por dia na tua horta (todo mundo já ganha 2) e devolve 1 de terra pra vila. Não ocupa vaga.' },
   celeiro:     { nome: 'Celeiro',     nivel: 6, custo: { madeira: 12, moedas: 30 }, efeito: 'estoque',   texto: '+20% no preço de venda.' },
   forja:       { nome: 'Forja',       nivel: 8, custo: { madeira: 14, pedra: 10, moedas: 40 }, efeito: 'ferramenta', poluicao: 2, texto: 'Machado e picareta descansam na metade do tempo, mas polui os vizinhos.' },
 };
@@ -203,6 +203,17 @@ export const MUTIRAO = {
   podem: ['composteira'], // so o que serve a vila inteira, nunca o que so enriquece o dono
   cobraPorDia: 5,         // quanto a vila desconta por dia de quem esta devendo
 };
+
+// O adubo: a unica torneira que liga dinheiro a terra comum.
+//
+// "Nao tenho em que gastar meu dinheiro. Estou com 16k e nao tenho nada de
+// divertido pra fazer com essa grana" (Leandro, 08/12) — e no mesmo dia a terra
+// da vila estava em 5 de 100, com praga comendo lavoura. Eram o mesmo buraco:
+// o dinheiro nao tinha onde sair e a terra nao tinha de onde vir.
+//
+// Um saco por pessoa por dia, de proposito. Sem a trava, quem tem dinheiro
+// resolve a terra sozinho num clique e ela deixa de ser assunto da familia.
+export const ADUBO = { preco: 100, pontos: 10 };
 
 export const FEIRA = {
   desde: '2026-11-09',  // antes disto a Feira nao existia: o passado fica como estava

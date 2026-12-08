@@ -304,12 +304,19 @@ function pinta() {
   // Quem ja tem a composteira e ja cobrou hoje nao tem mais o que fazer aqui:
   // o cartaz cala pra ele e a cobranca segue pelos avisos de quem falta.
   const jaCobrou = localStorage.getItem('vila:cobrei:solo') === hojeLocal();
-  if (comum('solo') < 25 && !(tenho('solo') && jaCobrou)) crises.push({ icone: '🪨', acao: tenho('solo') ? 'cobrar' : 'construir',
+  // O adubo vem na frente de cobrar os outros: resolve agora, com o que a
+  // pessoa tem na mao, em vez de empurrar o problema pra familia. E a conta da
+  // composteira agora diz a verdade — o motor da +1 por dia pra vila, nao +3.
+  const ad = v.adubo;
+  if (comum('solo') < 25 && !(tenho('solo') && jaCobrou && !ad.pode)) crises.push({
+    icone: '🪨', acao: ad.pode ? 'adubar' : tenho('solo') ? 'cobrar' : 'construir',
     titulo: `A terra está cansada — ${comum('solo')} de 100`,
-    texto: tenho('solo')
-      ? `Tua Composteira já está devolvendo terra todo dia. Hoje a vila tem ${quantas('solo')} — cada uma vale +3 por dia.${faltam().length ? ` Ainda falta a de: ${faltam().join(', ')}.` : ' Todo mundo tem a sua!'}`
-      : 'Colheita demais sem descanso. Uma Composteira devolve 3 de terra por dia pra vila inteira — 5 madeira e 10 moedas, e não ocupa vaga.',
-    botao: tenho('solo') ? 'Cobrar a família' : 'Fazer a minha' });
+    texto: ad.pode
+      ? `Um saco de adubo devolve ${ad.pontos} de terra pra vila inteira, na hora. Custa ${ad.preco} 🪙 e é um por pessoa por dia.`
+      : tenho('solo')
+        ? `Tua Composteira já está devolvendo terra todo dia. Hoje a vila tem ${quantas('solo')} — cada uma vale +1 por dia.${faltam().length ? ` Ainda falta a de: ${faltam().join(', ')}.` : ' Todo mundo tem a sua!'}${ad.motivo ? ` Adubo no Mercado: ${ad.motivo}.` : ''}`
+        : 'Colheita demais sem descanso. Uma Composteira devolve 1 de terra por dia pra vila inteira — 5 madeira e 10 moedas, e não ocupa vaga.',
+    botao: ad.pode ? `Comprar adubo (${ad.preco} 🪙)` : tenho('solo') ? 'Cobrar a família' : 'Fazer a minha' });
   if (comum('floresta') < 40) crises.push({ icone: '🪵', acao: 'mata', titulo: `A mata está rala — ${comum('floresta')} de 100`,
     texto: 'Sem árvore a chuva some e a enxurrada leva a terra. Uma muda custa 1 madeira e devolve 4 de mata.', botao: 'Plantar mudas' });
 
@@ -404,7 +411,8 @@ function pinta() {
     ${v.obras.filter((o) => o.concluida).length ? `<p class="mini" style="margin:6px 4px 0">🏆 Prontas: ${v.obras.filter((o) => o.concluida).map((o) => `${o.nome} (${o.texto.toLowerCase().replace(/\.$/, '')})`).join(' · ')}</p>` : ''}
     ${blocoFundo}`;
 
-  const rodapeVila = `<p class="mini" style="margin:14px 4px 0;text-align:center">${esc(v.vila.nome)} · ${esc(v.vila.estacao)}, dia ${v.vila.dia} · ${v.vila.iconeClima} ${esc(v.vila.rotuloClima)} · 💧${v.comuns.find((c) => c.chave === 'agua').valor} 🌳${v.comuns.find((c) => c.chave === 'floresta').valor} ❤️${v.comuns.find((c) => c.chave === 'harmonia').valor}</p>`;
+  const rodapeVila = `<p class="mini" style="margin:14px 4px 0;text-align:center">${esc(v.vila.nome)} · ${esc(v.vila.estacao)}, dia ${v.vila.dia} · ${v.vila.iconeClima} ${esc(v.vila.rotuloClima)} · 💧${v.comuns.find((c) => c.chave === 'agua').valor} 🌳${v.comuns.find((c) => c.chave === 'floresta').valor} ❤️${v.comuns.find((c) => c.chave === 'harmonia').valor} 🪨${v.comuns.find((c) => c.chave === 'solo').valor}</p>`
+    + `<p style="margin:8px 4px 0;text-align:center"><button class="btn fraco" data-acao="adubar" ${v.adubo.pode ? '' : 'disabled'} title="${esc(v.adubo.motivo || 'um saco por pessoa por dia')}">🪣 Adubar a terra · ${v.adubo.preco} 🪙 por +${v.adubo.pontos}${v.adubo.pode ? '' : ` · ${esc(v.adubo.motivo)}`}</button></p>`;
   const blocoFeed = `
     ${v.sentimentos.length ? `<div class="titulo">💗 Como a família está</div>
     <button class="cartaz" data-acao="pipo"><span class="ic">${v.sentimentos[0].icone}</span><span class="txt"><b>${esc(v.sentimentos[0].nome)}${v.sentimentos[0].meu ? ' (você)' : ''} — ${esc(v.sentimentos[0].rotulo.toLowerCase())}</b>${v.sentimentos[0].texto ? `"${esc(v.sentimentos[0].texto)}"` : 'Toque pra dizer como você está.'}</span><span class="btn fraco">Falar</span></button>` : ''}
@@ -1025,6 +1033,10 @@ document.addEventListener('click', async (e) => {
     },
     'pipo-fecha': () => { document.querySelector('.pipo')?.remove(); app.perguntando = null; },
     pipo: folhaPipo,
+    adubar: async () => {
+      const r = await manda({ tipo: 'ADUBAR' }, e);
+      if (r.ok) toast('🪣 adubo espalhado — a terra da vila agradece', 'bom');
+    },
     cobrar: () => {
       // Cobrou? Entao o recado e com os outros. O cartaz cala pra ele ate amanha.
       localStorage.setItem('vila:cobrei:solo', hojeLocal());

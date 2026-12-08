@@ -1,6 +1,6 @@
 import {
   CULTURAS, PRODUTOS, CONSTRUCOES, OBRAS, LIMIARES, CONFIG, PROBLEMAS, TEMPO, EMOCOES,
-  nivelDe, xpParaNivel, precoDe, nomeDe, FUNDO, FEIRA,
+  nivelDe, xpParaNivel, precoDe, nomeDe, FUNDO, FEIRA, ADUBO,
 } from './conteudo.js';
 import { vizinhas, temConstrucao, obrasDaVez, faseDaVila } from './mundo.js';
 import { REGRAS, missoesDoDia, lotesDe, vagasDe, tetoDeVagas, cumpriramACota, filaDe } from './regras.js';
@@ -15,6 +15,23 @@ const ICONE_ITEM = { trigo: '🌾', milho: '🌽', abobora: '🎃', arroz: '🍚
 const ICONE_CONSTRUCAO = { agua: '🪣', poliniza: '🐝', solo: '♻️', estoque: '🏚️', ferramenta: '🔨', moinho: '🌀', forno: '🔥' };
 const ICONE_CLIMA = { sol: '☀️', sol_forte: '🔥', chuva: '🌧️', tempestade: '⛈️' };
 export const iconeDe = (chave) => ICONE_ITEM[chave] ?? '📦';
+
+// O saco de adubo, visto da tela: quanto custa, quanto rende e — quando nao
+// da — POR QUE nao da. A tela nunca precisa adivinhar o motivo nem repetir a
+// regra; ela so escreve o que vem escrito aqui.
+function vistaDoAdubo(mundo, eu) {
+  const falta = ADUBO.preco - (eu?.inventario?.moedas ?? 0);
+  const cheia = mundo.comuns.solo >= CONFIG.comumMax;
+  const jaHoje = Boolean(eu?.hoje?.adubo);
+  return {
+    preco: ADUBO.preco,
+    pontos: ADUBO.pontos,
+    pode: Boolean(eu) && !cheia && !jaHoje && falta <= 0,
+    motivo: !eu ? '' : cheia ? 'a terra da vila já está no ponto'
+      : jaHoje ? 'você já espalhou o seu saco hoje'
+      : falta > 0 ? `faltam ${falta} 🪙` : '',
+  };
+}
 
 export function visao(mundoCru, jogadorId, agora = mundoCru.agora) {
   // A tela ve o mundo COMO ESTA AGORA, sem esperar o proximo comando.
@@ -54,6 +71,7 @@ export function visao(mundoCru, jogadorId, agora = mundoCru.agora) {
       pct: Math.round((valor / CONFIG.comumMax) * 100),
       estado: estadoComum(chave, valor),
     })),
+    adubo: vistaDoAdubo(mundo, eu),
     minhaHerdade: minha && herdadeView(mundo, minha, eu),
     mapa: Object.values(mundo.herdades).map((h) => ({
       id: h.id, x: h.x, y: h.y, nome: h.nome, dono: h.dono,

@@ -195,6 +195,14 @@ const REDUCERS = {
     xp(mundo, ev.ator, d.xp);
   },
 
+  ADUBOU(mundo, ev, d) {
+    const quem = j(mundo, ev.ator);
+    quem.inventario.moedas -= d.preco;
+    // conta() e tambem a trava do um-por-dia: p.hoje zera na virada do dia.
+    conta(mundo, ev.ator, 'adubo');
+    xp(mundo, ev.ator, d.xp);
+  },
+
   CORTOU_ARVORE(mundo, ev, d) {
     const p = j(mundo, ev.ator);
     p.inventario.madeira += d.madeira;

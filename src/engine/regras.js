@@ -1,6 +1,6 @@
 import {
   CULTURAS, PRODUTOS, CONSTRUCOES, OBRAS, CONFIG, SPRITES, TEMPO, PROBLEMAS, MISSOES, XP,
-  nivelDe, precoDe, nomeDe, xpDe, VENDINHA, EMOCOES, FUNDO, METAS, FEIRA, MUTIRAO,
+  nivelDe, precoDe, nomeDe, xpDe, VENDINHA, EMOCOES, FUNDO, METAS, FEIRA, MUTIRAO, ADUBO,
 } from './conteudo.js';
 import { criarJogador, herdadeDe, herdadeLivre, vizinhas, temConstrucao, obraConcluida, faseDaVila, temObraAberta } from './mundo.js';
 import { rngPara } from './rng.js';
@@ -804,6 +804,27 @@ export const REGRAS = {
         ator: cmd.por,
         dados: { moedas: n },
         texto: `${nome(mundo, cmd.por)} pegou ${n} G do caixa da família.`,
+      }];
+    },
+  },
+
+  ADUBAR: {
+    valida(mundo, cmd) {
+      const erro = checaBase(mundo, cmd);
+      if (erro) return erro;
+      const p = mundo.jogadores[cmd.por];
+      if (mundo.comuns.solo >= CONFIG.comumMax) return 'a terra da vila ja esta no ponto';
+      if (p.hoje?.adubo) return 'voce ja espalhou o seu saco hoje — volta amanha';
+      if (p.inventario.moedas < ADUBO.preco) return `faltam ${ADUBO.preco - p.inventario.moedas} 🪙 pro saco de adubo`;
+      return null;
+    },
+    emite(mundo, cmd) {
+      return [{
+        tipo: 'ADUBOU',
+        ator: cmd.por,
+        dados: { preco: ADUBO.preco, pontos: ADUBO.pontos, xp: XP.doar },
+        comuns: { solo: ADUBO.pontos, harmonia: 1 },
+        texto: `${nome(mundo, cmd.por)} espalhou um saco de adubo na terra da vila (+${ADUBO.pontos}).`,
       }];
     },
   },

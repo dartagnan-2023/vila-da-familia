@@ -2,7 +2,7 @@ import { Motor } from '../src/engine/motor.js';
 import { visao, acoesPossiveis } from '../src/engine/apresentador.js';
 import { novaChave, lerChave, extrairChave } from '../src/engine/convite.js';
 import { TransporteLocal, Sessao } from '../src/net/transporte.js';
-import { CULTURAS, PRODUTOS, TEMPO, xpParaNivel, nivelDe, FEIRA } from '../src/engine/conteudo.js';
+import { CULTURAS, PRODUTOS, TEMPO, xpParaNivel, nivelDe, FEIRA, ADUBO } from '../src/engine/conteudo.js';
 import { estaMadura, velocidade } from '../src/engine/tempo.js';
 import { gerarEncomenda, missoesDoDia } from '../src/engine/regras.js';
 
@@ -766,6 +766,41 @@ await teste('a visao diz quanto falta pra fazer o produto, nao so que nao da', (
   igual(receita().podeFazer, true);
   igual(receita().faltaTexto, '', 'sem falta, sem motivo escrito');
 });
+await teste('o adubo troca dinheiro por terra da vila, um saco por pessoa por dia', () => {
+  const m = vilaCom('Ana', 'Bia');
+  m.mundo.comuns.solo = 20;
+  m.mundo.jogadores.ana.inventario.moedas = ADUBO.preco * 3;
+  m.mundo.jogadores.bia.inventario.moedas = ADUBO.preco - 1;
+
+  igual(visao(m.mundo, 'ana').adubo.pode, true);
+  ok(manda(m, { tipo: 'ADUBAR', por: 'ana' }).ok);
+  igual(m.mundo.comuns.solo, 20 + ADUBO.pontos, 'a terra da vila sobe');
+  igual(m.mundo.jogadores.ana.inventario.moedas, ADUBO.preco * 2, 'e o dinheiro sai');
+
+  const r = manda(m, { tipo: 'ADUBAR', por: 'ana' });
+  igual(r.ok, false, 'o segundo saco do dia nao sai');
+  igual(visao(m.mundo, 'ana').adubo.pode, false);
+  igual(visao(m.mundo, 'ana').adubo.motivo, 'você já espalhou o seu saco hoje');
+
+  igual(manda(m, { tipo: 'ADUBAR', por: 'bia' }).ok, false, 'sem a moeda inteira nao leva');
+  igual(visao(m.mundo, 'bia').adubo.motivo, 'faltam 1 🪙', 'e a tela diz quanto falta');
+
+  // Virou o dia: o saco volta.
+  manda(m, { tipo: 'PASSAR_DIA', data: '2030-01-02' });
+  igual(visao(m.mundo, 'ana').adubo.pode, true, 'amanha pode de novo');
+});
+
+await teste('com a terra cheia o adubo nao vende, e a tela diz por que', () => {
+  const m = vilaCom('Ana');
+  m.mundo.comuns.solo = 100;
+  m.mundo.jogadores.ana.inventario.moedas = ADUBO.preco;
+  igual(manda(m, { tipo: 'ADUBAR', por: 'ana' }).ok, false);
+  igual(visao(m.mundo, 'ana').adubo.pode, false);
+  igual(visao(m.mundo, 'ana').adubo.motivo, 'a terra da vila já está no ponto');
+  igual(m.mundo.jogadores.ana.inventario.moedas, ADUBO.preco, 'e ninguem paga por nada');
+});
+
+
 
 console.log(`\n${passou} passaram, ${falhou} falharam\n`);
 process.exit(falhou ? 1 : 0);
