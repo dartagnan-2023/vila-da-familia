@@ -76,6 +76,7 @@ export function garantirVila(mundo) {
   mundo.vila ??= { obras: {}, concluidas: [], doado: {} };
   mundo.vila.fundo ??= 0;
   mundo.vila.festaAte ??= 0;
+  mundo.vila.festaPor ??= [];   // quem pagou a festa que esta rolando
   const meta = metaDaSemana(mundo);
   if (!meta) return;
   if (mundo.vila.meta?.semana !== meta.semana) {
@@ -100,6 +101,8 @@ function fecharFeira(mundo, ev) {
   if (gente.length < minimo) return;
   meta.concluida = true;
   mundo.vila.festaAte = (mundo.agora ?? 0) + FEIRA.festaDias * 86400e3;
+  // Festa da Feira e da vila inteira: ninguem assina essa.
+  mundo.vila.festaPor = [];
   for (const id of gente) {
     const p = j(mundo, id);
     if (p) p.inventario.moedas += FEIRA.premio;
@@ -192,6 +195,20 @@ const REDUCERS = {
     conta(mundo, ev.ator, 'compras');
     conta(mundo, d.de, 'vendas');
     creditaReputacao(mundo, ev.ator, d.de, 1);
+    xp(mundo, ev.ator, d.xp);
+  },
+
+  FESTA_PATROCINADA(mundo, ev, d) {
+    const quem = j(mundo, ev.ator);
+    quem.inventario.moedas -= d.preco;
+    const agora = mundo.agora ?? 0;
+    // Acabou a festa anterior? Entao a lista de quem pagou comeca limpa.
+    const base = Math.max(agora, mundo.vila.festaAte ?? 0);
+    if ((mundo.vila.festaAte ?? 0) <= agora) mundo.vila.festaPor = [];
+    mundo.vila.festaAte = base + d.dias * 86400e3;
+    mundo.vila.festaPor ??= [];
+    if (!mundo.vila.festaPor.includes(ev.ator)) mundo.vila.festaPor.push(ev.ator);
+    conta(mundo, ev.ator, 'festas');
     xp(mundo, ev.ator, d.xp);
   },
 

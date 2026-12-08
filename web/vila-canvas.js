@@ -245,7 +245,35 @@ export class VilaCanvas {
 
     if (mundo.clima === 'chuva' || mundo.clima === 'tempestade') this.#chuva(geo, mundo.clima === 'tempestade');
     if (mundo.clima === 'sol_forte') this.#calor(geo);
-    if (c.harmonia >= 80 && this.frame % 4 === 0) this.#confete(geo);
+    // Festa: o cenario inteiro muda enquanto durar. Vem por ultimo pra ficar
+    // por cima das herdades e da rua, como varal de bandeirinha fica mesmo.
+    const emFesta = (mundo.agora ?? 0) < (mundo.vila?.festaAte ?? 0);
+    if (emFesta) this.#bandeirinhas(geo);
+    if ((emFesta || c.harmonia >= 80) && this.frame % 4 === 0) this.#confete(geo);
+  }
+
+  /** Varal de bandeirinha atravessando a vila: so aparece em dia de festa. */
+  #bandeirinhas(geo) {
+    const { ctx } = this;
+    const larguraPx = geo.largura * T;
+    const varais = [geo.rioAltura * T + 6, geo.ruaTopo * T - 4];
+    for (const [v, y0] of varais.entries()) {
+      ctx.fillStyle = P.ink;
+      // o varal balanca devagar: uma senoide barata, sem Math.sin por pixel
+      for (let x = 0; x < larguraPx; x++) {
+        const barriga = Math.round(4 * Math.sin((x / larguraPx) * Math.PI));
+        const onda = Math.round(1.5 * Math.sin(x / 11 + this.frame / 24 + v));
+        ctx.fillRect(x, y0 + barriga + onda, 1, 1);
+      }
+      for (let x = 3; x < larguraPx - 3; x += 9) {
+        const barriga = Math.round(4 * Math.sin((x / larguraPx) * Math.PI));
+        const onda = Math.round(1.5 * Math.sin(x / 11 + this.frame / 24 + v));
+        const topo = y0 + barriga + onda + 1;
+        ctx.fillStyle = ROUPAS[((x / 9) | 0) % ROUPAS.length];
+        // bandeirinha triangular, 5px de base afunilando
+        for (let k = 0; k < 4; k++) ctx.fillRect(x - 2 + k, topo + k, 5 - k * 2, 1);
+      }
+    }
   }
 
   #grama(tx, ty) {

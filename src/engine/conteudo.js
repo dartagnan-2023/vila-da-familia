@@ -215,6 +215,23 @@ export const MUTIRAO = {
 // resolve a terra sozinho num clique e ela deixa de ser assunto da familia.
 export const ADUBO = { preco: 100, pontos: 10 };
 
+// Patrocinar festa: o dinheiro vira festa pra vila inteira, com nome de quem
+// pagou. "Deveria dar pra patrocinar festas. O cenario mudaria, ficaria com
+// clima de festa, e apareceria quem foi que deu a festa" (Leandro, 08/12).
+//
+// Tres tamanhos porque o ponto e ESCOLHER quanto gastar: com a familia tendo
+// terminado as sete obras, sobrou dinheiro e nenhuma decisao pra tomar com ele.
+// O bonus e o mesmo da festa que a Feira ja dava (FEIRA.festaBonus): festa e
+// uma coisa so no jogo, venha ela de onde vier.
+export const FESTA = {
+  tamanhos: [
+    { chave: 'festinha', nome: 'Festinha',  icone: '🎈', preco: 500,  dias: 2, texto: 'uma lembrancinha pra semana' },
+    { chave: 'festa',    nome: 'Festa',     icone: '🎉', preco: 1500, dias: 4, texto: 'o fim de semana inteiro e sobra' },
+    { chave: 'festanca', nome: 'Festança',  icone: '🎊', preco: 4000, dias: 7, texto: 'uma semana cheia — a vila nao esquece' },
+  ],
+  harmonia: 5,
+};
+
 export const FEIRA = {
   desde: '2026-11-09',  // antes disto a Feira nao existia: o passado fica como estava
   pessoasMin: 2,

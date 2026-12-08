@@ -2,7 +2,7 @@ import { Motor } from '../src/engine/motor.js';
 import { visao, acoesPossiveis } from '../src/engine/apresentador.js';
 import { novaChave, lerChave, extrairChave } from '../src/engine/convite.js';
 import { TransporteLocal, Sessao } from '../src/net/transporte.js';
-import { CULTURAS, PRODUTOS, TEMPO, xpParaNivel, nivelDe, FEIRA, ADUBO } from '../src/engine/conteudo.js';
+import { CULTURAS, PRODUTOS, TEMPO, xpParaNivel, nivelDe, FEIRA, ADUBO, FESTA } from '../src/engine/conteudo.js';
 import { estaMadura, velocidade } from '../src/engine/tempo.js';
 import { gerarEncomenda, missoesDoDia } from '../src/engine/regras.js';
 
@@ -798,6 +798,60 @@ await teste('com a terra cheia o adubo nao vende, e a tela diz por que', () => {
   igual(visao(m.mundo, 'ana').adubo.pode, false);
   igual(visao(m.mundo, 'ana').adubo.motivo, 'a terra da vila já está no ponto');
   igual(m.mundo.jogadores.ana.inventario.moedas, ADUBO.preco, 'e ninguem paga por nada');
+});
+
+
+const tamanho = (chave) => FESTA.tamanhos.find((t) => t.chave === chave);
+
+await teste('patrocinar festa: paga, acelera a vila e fica o nome de quem deu', () => {
+  const m = vilaCom('Ana', 'Bia');
+  const festa = tamanho('festa');
+  m.mundo.jogadores.ana.inventario.moedas = festa.preco;
+  m.mundo.jogadores.bia.inventario.moedas = 0;
+
+  igual(visao(m.mundo, 'ana').festa.rolando, false, 'sem festa no comeco');
+  const antes = velocidade(m.mundo);
+  ok(manda(m, { tipo: 'PATROCINAR_FESTA', por: 'ana', tamanho: 'festa' }).ok);
+
+  const vf = visao(m.mundo, 'ana').festa;
+  igual(vf.rolando, true);
+  igual(vf.diasRestantes, festa.dias);
+  igual(vf.por.join(), 'Ana', 'o nome de quem pagou fica na festa');
+  igual(vf.daVila, false, 'essa tem dono');
+  igual(m.mundo.jogadores.ana.inventario.moedas, 0, 'e o dinheiro saiu');
+  ok(velocidade(m.mundo) > antes, 'a vila inteira anda mais rapido');
+
+  const r = manda(m, { tipo: 'PATROCINAR_FESTA', por: 'bia', tamanho: 'festinha' });
+  igual(r.ok, false, 'sem dinheiro nao paga festa');
+  igual(visao(m.mundo, 'bia').festa.tamanhos[0].motivo, `faltam ${tamanho('festinha').preco} 🪙`);
+});
+
+await teste('festa em cima de festa soma os dias, e assina os dois', () => {
+  const m = vilaCom('Ana', 'Bia');
+  m.mundo.jogadores.ana.inventario.moedas = tamanho('festinha').preco;
+  m.mundo.jogadores.bia.inventario.moedas = tamanho('festa').preco;
+
+  ok(manda(m, { tipo: 'PATROCINAR_FESTA', por: 'ana', tamanho: 'festinha' }).ok);
+  const ate1 = m.mundo.vila.festaAte;
+  ok(manda(m, { tipo: 'PATROCINAR_FESTA', por: 'bia', tamanho: 'festa' }).ok);
+
+  igual(m.mundo.vila.festaAte, ate1 + tamanho('festa').dias * 86400e3, 'emendou, nao sobrescreveu');
+  igual(visao(m.mundo, 'ana').festa.por.join(', '), 'Ana, Bia', 'os dois assinam');
+  igual(visao(m.mundo, 'ana').festa.diasRestantes, tamanho('festinha').dias + tamanho('festa').dias);
+});
+
+await teste('acabada a festa, a proxima comeca com a lista de donos limpa', () => {
+  const m = vilaCom('Ana', 'Bia');
+  m.mundo.jogadores.ana.inventario.moedas = tamanho('festinha').preco;
+  m.mundo.jogadores.bia.inventario.moedas = tamanho('festinha').preco;
+  ok(manda(m, { tipo: 'PATROCINAR_FESTA', por: 'ana', tamanho: 'festinha' }).ok);
+
+  // o tempo passa alem do fim da festa
+  m.mundo.agora = m.mundo.vila.festaAte + 1000;
+  igual(visao(m.mundo, 'ana').festa.rolando, false, 'a festa da Ana acabou');
+
+  ok(manda(m, { tipo: 'PATROCINAR_FESTA', por: 'bia', tamanho: 'festinha' }).ok);
+  igual(visao(m.mundo, 'bia').festa.por.join(), 'Bia', 'a festa nova e so da Bia');
 });
 
 

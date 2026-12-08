@@ -1,6 +1,6 @@
 import {
   CULTURAS, PRODUTOS, CONSTRUCOES, OBRAS, LIMIARES, CONFIG, PROBLEMAS, TEMPO, EMOCOES,
-  nivelDe, xpParaNivel, precoDe, nomeDe, FUNDO, FEIRA, ADUBO,
+  nivelDe, xpParaNivel, precoDe, nomeDe, FUNDO, FEIRA, ADUBO, FESTA,
 } from './conteudo.js';
 import { vizinhas, temConstrucao, obrasDaVez, faseDaVila } from './mundo.js';
 import { REGRAS, missoesDoDia, lotesDe, vagasDe, tetoDeVagas, cumpriramACota, filaDe } from './regras.js';
@@ -19,6 +19,31 @@ export const iconeDe = (chave) => ICONE_ITEM[chave] ?? '📦';
 // O saco de adubo, visto da tela: quanto custa, quanto rende e — quando nao
 // da — POR QUE nao da. A tela nunca precisa adivinhar o motivo nem repetir a
 // regra; ela so escreve o que vem escrito aqui.
+// A festa, vista da tela: quem pagou, quanto falta acabar, e quanto custa cada
+// tamanho — com o motivo escrito quando nao da pra comprar.
+function vistaDaFesta(mundo, eu) {
+  const agora = mundo.agora ?? 0;
+  const ate = mundo.vila?.festaAte ?? 0;
+  const rolando = agora < ate;
+  const por = (mundo.vila?.festaPor ?? []).map((id) => mundo.jogadores[id]?.nome).filter(Boolean);
+  const moedas = eu?.inventario?.moedas ?? 0;
+  return {
+    rolando,
+    ate,
+    // Arredonda pra cima: faltando duas horas, ainda e "1 dia".
+    diasRestantes: rolando ? Math.ceil((ate - agora) / 86400e3) : 0,
+    por,
+    // Festa da Feira nao tem dono: a lista vazia com festa rolando e isso.
+    daVila: rolando && por.length === 0,
+    bonusPct: Math.round(FEIRA.festaBonus * 100),
+    tamanhos: FESTA.tamanhos.map((t) => ({
+      ...t,
+      posso: Boolean(eu) && moedas >= t.preco,
+      motivo: !eu ? '' : moedas >= t.preco ? '' : `faltam ${t.preco - moedas} 🪙`,
+    })),
+  };
+}
+
 function vistaDoAdubo(mundo, eu) {
   const falta = ADUBO.preco - (eu?.inventario?.moedas ?? 0);
   const cheia = mundo.comuns.solo >= CONFIG.comumMax;
@@ -72,6 +97,7 @@ export function visao(mundoCru, jogadorId, agora = mundoCru.agora) {
       estado: estadoComum(chave, valor),
     })),
     adubo: vistaDoAdubo(mundo, eu),
+    festa: vistaDaFesta(mundo, eu),
     minhaHerdade: minha && herdadeView(mundo, minha, eu),
     mapa: Object.values(mundo.herdades).map((h) => ({
       id: h.id, x: h.x, y: h.y, nome: h.nome, dono: h.dono,

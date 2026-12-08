@@ -1,6 +1,6 @@
 import {
   CULTURAS, PRODUTOS, CONSTRUCOES, OBRAS, CONFIG, SPRITES, TEMPO, PROBLEMAS, MISSOES, XP,
-  nivelDe, precoDe, nomeDe, xpDe, VENDINHA, EMOCOES, FUNDO, METAS, FEIRA, MUTIRAO, ADUBO,
+  nivelDe, precoDe, nomeDe, xpDe, VENDINHA, EMOCOES, FUNDO, METAS, FEIRA, MUTIRAO, ADUBO, FESTA,
 } from './conteudo.js';
 import { criarJogador, herdadeDe, herdadeLivre, vizinhas, temConstrucao, obraConcluida, faseDaVila, temObraAberta } from './mundo.js';
 import { rngPara } from './rng.js';
@@ -825,6 +825,33 @@ export const REGRAS = {
         dados: { preco: ADUBO.preco, pontos: ADUBO.pontos, xp: XP.doar },
         comuns: { solo: ADUBO.pontos, harmonia: 1 },
         texto: `${nome(mundo, cmd.por)} espalhou um saco de adubo na terra da vila (+${ADUBO.pontos}).`,
+      }];
+    },
+  },
+
+  PATROCINAR_FESTA: {
+    valida(mundo, cmd) {
+      const erro = checaBase(mundo, cmd);
+      if (erro) return erro;
+      const t = FESTA.tamanhos.find((x) => x.chave === cmd.tamanho);
+      if (!t) return 'escolha o tamanho da festa';
+      const p = mundo.jogadores[cmd.por];
+      if (p.inventario.moedas < t.preco) return `faltam ${t.preco - p.inventario.moedas} 🪙 pra ${t.nome.toLowerCase()}`;
+      return null;
+    },
+    emite(mundo, cmd) {
+      const t = FESTA.tamanhos.find((x) => x.chave === cmd.tamanho);
+      // Festa em cima de festa SOMA dias em vez de desperdicar: assim dois
+      // parentes podem emendar a deles sem um anular o outro.
+      const emenda = (mundo.vila?.festaAte ?? 0) > (mundo.agora ?? 0);
+      return [{
+        tipo: 'FESTA_PATROCINADA',
+        ator: cmd.por,
+        dados: { tamanho: t.chave, nome: t.nome, preco: t.preco, dias: t.dias, emenda, xp: XP.doar },
+        comuns: { harmonia: FESTA.harmonia },
+        texto: emenda
+          ? `${nome(mundo, cmd.por)} emendou mais ${t.dias} dia(s) de festa na vila (${t.nome}, ${t.preco} 🪙).`
+          : `${nome(mundo, cmd.por)} pagou uma ${t.nome} pra vila: ${t.dias} dias de festa!`,
       }];
     },
   },

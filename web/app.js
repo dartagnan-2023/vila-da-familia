@@ -401,10 +401,21 @@ function pinta() {
   const blocoFeira = f ? `
     <div class="titulo" id="sec-feira">🎪 Feira da Vila <small>${f.concluida ? 'fechada essa semana' : 'recomeça toda segunda'}</small></div>
     <button class="cartaz ${f.concluida ? '' : 'convite'}" data-acao="feira"><span class="ic">${f.concluida ? '🎉' : '🎪'}</span><span class="txt"><b>${f.concluida ? 'A feira aconteceu!' : `Esta semana: ${esc(f.texto)}`}</b>${esc(f.chamada)}${f.concluida ? '' : `<span class="barrao"><i style="--p:${Math.min(100, Math.round((f.meuFeito / f.cota) * 100))}%"></i></span>`}</span><span class="btn fraco">${f.concluida ? 'Ver' : 'Abrir'}</span></button>
-    ${f.emFesta ? '<p class="mini" style="margin:6px 4px 0">🎉 A vila está em festa — tudo cresce mais rápido por alguns dias.</p>' : ''}` : '';
+    ${f.emFesta ? `<p class="mini" style="margin:6px 4px 0">🎉 A vila está em festa — tudo cresce mais rápido por alguns dias.</p>` : ''}` : '';
+
+  // A festa patrocinada fica FORA do bloco da Feira de proposito: a Feira some
+  // quando acaba a semana, e o botao de pagar festa nao pode sumir junto.
+  const ft = v.festa;
+  const quemPagou = ft.por.length === 1 ? `festa d${/^[AEIOU]/i.test(ft.por[0]) ? 'a' : 'o'} ${ft.por[0]}`
+    : ft.por.length > 1 ? `festa de ${ft.por.slice(0, -1).join(', ')} e ${ft.por.at(-1)}` : '';
+  const cartazFesta = ft.rolando
+    ? `<button class="cartaz convite" data-acao="festa"><span class="ic">🎊</span><span class="txt"><b>A vila está em festa — ${ft.diasRestantes} dia(s)</b>${ft.daVila ? 'Veio da Feira da Vila: tudo cresce ' : `${esc(quemPagou)} — tudo cresce `}+${ft.bonusPct}% pra todo mundo.</span><span class="btn fraco">Emendar</span></button>`
+    : `<button class="cartaz" data-acao="festa"><span class="ic">🎉</span><span class="txt"><b>Pagar uma festa pra vila</b>A partir de ${v.festa.tamanhos[0].preco} 🪙: todo mundo cresce +${ft.bonusPct}% por dias seguidos, o cenário vira festa e fica teu nome nela.</span><span class="btn fraco">Ver</span></button>`;
 
   const blocoObra = `
     ${blocoFeira}
+    <div class="titulo" id="sec-festa">🎉 Festa da vila</div>
+    ${cartazFesta}
     <div class="titulo" id="sec-obra">🏗️ Obra da vila</div>
     ${obra ? `<button class="cartaz" data-acao="obra"><span class="ic">${OBRA_ICONE[obra.chave] ?? '🏗️'}</span><span class="txt"><b>${esc(obra.nome)} — ${obra.pct}% pronta</b>${esc(obra.chamada)} Depois: ${esc(obra.texto)}<span class="barrao"><i style="--p:${obra.pct}%"></i></span></span><span class="btn fraco">Doar</span></button>`
       : `<div class="cartaz"><span class="ic">🏆</span><span class="txt"><b>Todas as obras prontas</b>${v.obras.map((o) => o.nome).join(', ')}. Isso é raro.</span></div>`}
@@ -694,6 +705,20 @@ function folhaObra() {
 // freio e o teto do dia, pra ninguem limpar o caixa de uma vez.
 // A Feira. O painel mostra PESSOAS, nao um total — porque e disso que ela
 // precisa. O Pipo cumpre a cota dele e para; a familia fecha o resto.
+// Pagar festa: tres tamanhos porque o ponto e ESCOLHER quanto gastar. O botao
+// de cada um fica sempre e diz o motivo quando nao da — mesma regra do pao.
+function folhaFesta() {
+  const v = v_();
+  const ft = v.festa;
+  const quem = ft.por.length ? ft.por.join(', ') : null;
+  folha(`<h2>🎉 Festa da vila</h2>
+    ${ft.rolando
+      ? `<p><b>Tem festa rolando agora</b> — faltam ${ft.diasRestantes} dia(s). ${quem ? `Quem pagou: <b>${esc(quem)}</b>.` : 'Essa veio da Feira da Vila, é de todo mundo.'} Pagar de novo <b>soma</b> os dias, não desperdiça.</p>`
+      : '<p>Você banca, a vila inteira aproveita: tudo cresce mais rápido pra todo mundo, o cenário fica de festa e o teu nome fica nela enquanto durar.</p>'}
+    <div class="lista">${ft.tamanhos.map((t) => `<div class="item ${t.posso ? '' : 'apagado'}"><span class="ic">${t.icone}</span><span class="txt"><b>${esc(t.nome)} — ${t.preco} 🪙</b>${t.dias} dias de festa · ${esc(t.texto)}${t.posso ? '' : `<small class="motivo">⛔ ${esc(t.motivo)}</small>`}</span><button class="btn" ${t.posso ? '' : 'disabled'} title="${esc(t.motivo || t.nome)}" data-acao="patrocinar" data-tamanho="${t.chave}">Pagar</button></div>`).join('')}</div>
+    <p class="mini" style="margin-top:10px">Festa acelera tudo em +${ft.bonusPct}% pra família inteira, inclusive pra quem está dormindo. Dois parentes podem emendar a festa um do outro.</p>`);
+}
+
 function folhaFeira() {
   const v = v_();
   const f = v.feira;
@@ -1033,6 +1058,12 @@ document.addEventListener('click', async (e) => {
     },
     'pipo-fecha': () => { document.querySelector('.pipo')?.remove(); app.perguntando = null; },
     pipo: folhaPipo,
+    festa: folhaFesta,
+    patrocinar: async () => {
+      const t = v_().festa.tamanhos.find((x) => x.chave === d.tamanho);
+      const r = await manda({ tipo: 'PATROCINAR_FESTA', tamanho: d.tamanho }, e);
+      if (r.ok) { fecha(); toast(`🎊 ${t?.nome ?? 'festa'} paga — a vila é tua`, 'bom'); }
+    },
     adubar: async () => {
       const r = await manda({ tipo: 'ADUBAR' }, e);
       if (r.ok) toast('🪣 adubo espalhado — a terra da vila agradece', 'bom');
