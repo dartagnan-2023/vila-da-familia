@@ -14,6 +14,7 @@ export function criarMundo({ semente = 'vila', nome = 'Nossa Vila', grade = { l:
         poluicao: 0,
         tiles: Array.from({ length: CONFIG.tilesPorHerdade }, () => null),
         construcoes: [],
+        enfeites: [],   // so enfeite, so pra olhar
         producao: {}, // maquina -> { produto, prontoEm }
       };
     }

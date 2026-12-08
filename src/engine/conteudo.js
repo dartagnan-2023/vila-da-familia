@@ -232,6 +232,29 @@ export const FESTA = {
   harmonia: 5,
 };
 
+// Enfeites da herdade: dinheiro que vira coisa de olhar.
+//
+// "Vamos pensar em mais atividades, pra poder gastar a grana ganha" (Leandro,
+// 08/12, logo depois da festa). A festa passa; o enfeite fica. Cada um custa
+// caro, aparece na herdade de quem pagou pra vila inteira ver, e NAO da
+// vantagem nenhuma de jogo — de proposito: se desse, viraria obrigacao em vez
+// de gosto, e quem tem mais dinheiro jogaria melhor.
+//
+// Um de cada por herdade, cinco no total, porque sao cinco os cantos livres
+// dentro da cerca. Somados dao 14.800 moedas: mais do que a familia tinha
+// parado quando isto foi escrito.
+export const ENFEITES = [
+  { chave: 'flores',  nome: 'Canteiro de girassóis', icone: '🌻', preco: 400,  texto: 'a primeira coisa que se vê da estrada' },
+  { chave: 'lampiao', nome: 'Lampião de ferro',      icone: '🏮', preco: 900,  texto: 'fica aceso mesmo quando não tem ninguém' },
+  { chave: 'fonte',   nome: 'Fonte de pedra',        icone: '⛲', preco: 2000, texto: 'água correndo só pelo gosto de ouvir' },
+  { chave: 'pombal',  nome: 'Pombal',                icone: '🕊️', preco: 3500, texto: 'os pombos vão e voltam todo dia' },
+  { chave: 'estatua', nome: 'Estátua da família',    icone: '🗿', preco: 8000, texto: 'pra quem vier depois saber quem fez isso aqui' },
+];
+
+export const ENFEITE_HARMONIA = 2;
+
+export const enfeiteDe = (chave) => ENFEITES.find((e) => e.chave === chave) ?? null;
+
 export const FEIRA = {
   desde: '2026-11-09',  // antes disto a Feira nao existia: o passado fica como estava
   pessoasMin: 2,

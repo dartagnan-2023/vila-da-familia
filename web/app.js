@@ -412,10 +412,19 @@ function pinta() {
     ? `<button class="cartaz convite" data-acao="festa"><span class="ic">🎊</span><span class="txt"><b>A vila está em festa — ${ft.diasRestantes} dia(s)</b>${ft.daVila ? 'Veio da Feira da Vila: tudo cresce ' : `${esc(quemPagou)} — tudo cresce `}+${ft.bonusPct}% pra todo mundo.</span><span class="btn fraco">Emendar</span></button>`
     : `<button class="cartaz" data-acao="festa"><span class="ic">🎉</span><span class="txt"><b>Pagar uma festa pra vila</b>A partir de ${v.festa.tamanhos[0].preco} 🪙: todo mundo cresce +${ft.bonusPct}% por dias seguidos, o cenário vira festa e fica teu nome nela.</span><span class="btn fraco">Ver</span></button>`;
 
+  // O enfeite entra depois da festa porque e o mesmo assunto — gastar o que
+  // sobrou — mas o contrario dela: a festa acaba em dias, o enfeite fica.
+  const en = v.enfeites;
+  const proximo = en.lista.find((x) => !x.tenho);
+  const cartazEnfeite = en.meus >= en.total
+    ? `<button class="cartaz" data-acao="enfeites"><span class="ic">🗿</span><span class="txt"><b>A tua herdade está completa</b>Os ${en.total} enfeites estão todos lá. Ninguém mais na vila tem isso.</span><span class="btn fraco">Ver</span></button>`
+    : `<button class="cartaz${proximo && proximo.posso ? ' convite' : ''}" data-acao="enfeites"><span class="ic">${proximo ? proximo.icone : '🌻'}</span><span class="txt"><b>${en.meus ? `Enfeitar a herdade — ${en.meus} de ${en.total}` : 'Enfeitar a tua herdade'}</b>${proximo ? `${esc(proximo.nome)} sai por ${proximo.preco} 🪙${proximo.posso ? ' — dá pra hoje.' : ` — ${esc(proximo.motivo)}.`}` : ''} Não serve pra nada: aparece na tua herdade e todo mundo vê.</span><span class="btn fraco">Ver</span></button>`;
   const blocoObra = `
     ${blocoFeira}
     <div class="titulo" id="sec-festa">🎉 Festa da vila</div>
     ${cartazFesta}
+    <div class="titulo" id="sec-enfeites">🌻 Enfeites da herdade</div>
+    ${cartazEnfeite}
     <div class="titulo" id="sec-obra">🏗️ Obra da vila</div>
     ${obra ? `<button class="cartaz" data-acao="obra"><span class="ic">${OBRA_ICONE[obra.chave] ?? '🏗️'}</span><span class="txt"><b>${esc(obra.nome)} — ${obra.pct}% pronta</b>${esc(obra.chamada)} Depois: ${esc(obra.texto)}<span class="barrao"><i style="--p:${obra.pct}%"></i></span></span><span class="btn fraco">Doar</span></button>`
       : `<div class="cartaz"><span class="ic">🏆</span><span class="txt"><b>Todas as obras prontas</b>${v.obras.map((o) => o.nome).join(', ')}. Isso é raro.</span></div>`}
@@ -707,6 +716,14 @@ function folhaObra() {
 // precisa. O Pipo cumpre a cota dele e para; a familia fecha o resto.
 // Pagar festa: tres tamanhos porque o ponto e ESCOLHER quanto gastar. O botao
 // de cada um fica sempre e diz o motivo quando nao da — mesma regra do pao.
+function folhaEnfeites() {
+  const v = v_();
+  const en = v.enfeites;
+  folha(`<h2>🌻 Enfeites da herdade</h2>
+    <p>Isto aqui <b>não dá vantagem nenhuma</b> — não cresce mais rápido, não rende mais moeda, não protege de praga. É dinheiro que vira coisa de olhar, na tua herdade, pra vila inteira ver quem pagou.</p>
+    <div class="lista">${en.lista.map((e) => `<div class="item ${e.posso || e.tenho ? '' : 'apagado'}"><span class="ic">${e.tenho ? '✅' : e.icone}</span><span class="txt"><b>${esc(e.nome)} — ${e.preco} 🪙</b>${esc(e.texto)}${e.posso ? '' : `<small class="motivo">${e.tenho ? '🏡 ' : '⛔ '}${esc(e.motivo)}</small>`}</span><button class="btn" ${e.posso ? '' : 'disabled'} title="${esc(e.motivo || e.nome)}" data-acao="enfeitar" data-enfeite="${e.chave}">${e.tenho ? 'Posto' : 'Pôr'}</button></div>`).join('')}</div>
+    <p class="mini" style="margin-top:10px">${en.meus} de ${en.total} na tua herdade${en.meus < en.total ? ` · faltam ${en.custoDoResto} 🪙 pra completar` : ' · completa'} · cada um soma +${en.harmonia} de harmonia pra vila.</p>`);
+}
 function folhaFesta() {
   const v = v_();
   const ft = v.festa;
@@ -1058,6 +1075,12 @@ document.addEventListener('click', async (e) => {
     },
     'pipo-fecha': () => { document.querySelector('.pipo')?.remove(); app.perguntando = null; },
     pipo: folhaPipo,
+    enfeites: folhaEnfeites,
+    enfeitar: async () => {
+      const it = v_().enfeites.lista.find((x) => x.chave === d.enfeite);
+      const r = await manda({ tipo: 'ENFEITAR', enfeite: d.enfeite }, e);
+      if (r.ok) { fecha(); toast(`${it?.icone ?? '🌻'} ${it?.nome ?? 'enfeite'} na tua herdade — olha a cena`, 'bom'); }
+    },
     festa: folhaFesta,
     patrocinar: async () => {
       const t = v_().festa.tamanhos.find((x) => x.chave === d.tamanho);

@@ -97,6 +97,13 @@ const indiceLoja = (chaveOuCliente) => LOJAS.findIndex((l) => l.cliente === chav
 const origemHerdade = (h, geo) => ({ tx: GAP + h.x * (HERD + GAP), ty: geo.rioAltura + GAP + h.y * (HERD + GAP) });
 
 // Dentro da herdade: casa 2x2 em (1,1); canteiros 3x3 em (3..5, 2..4).
+// Onde cada enfeite senta dentro da cerca. Sao os cinco tiles que sobram:
+// (1,1)-(2,2) e a casa, (3,2)-(5,5) sao os doze canteiros e (1,4)(1,5)(2,5)
+// sao as benfeitorias. Lugar fixo por enfeite pra herdade nao embaralhar a
+// cara dela a cada compra. A estatua leva o canto mais limpo e as flores o
+// (2,3), que e a porta: boneco parado fica ali, e flor atras de gente ainda
+// se ve — estatua de 8.000 moedas escondida atras de um boneco, nao.
+const ENFEITE_LUGAR = { estatua: [3, 1], lampiao: [4, 1], pombal: [5, 1], fonte: [1, 3], flores: [2, 3] };
 const tileCanteiro = (i) => ({ dx: 3 + (i % 3), dy: 2 + Math.floor(i / 3) });
 const portaDaCasa = () => ({ dx: 2, dy: 3 });
 
@@ -422,10 +429,93 @@ export class VilaCanvas {
       const [dx, dy] = lugares[i] ?? [2, 4];
       this.#benfeitoria(X + dx * T, Y + dy * T, efeito);
     });
+    // enfeites: so pra olhar, e so de quem pagou
+    for (const chave of h.enfeites ?? []) {
+      const lugar = ENFEITE_LUGAR[chave];
+      if (lugar) this.#enfeite(X + lugar[0] * T, Y + lugar[1] * T, chave);
+    }
     // nome
     this.#etiqueta(X + HERD * T / 2, Y - 3, (h.nome ?? '').replace(/^Herdade /, ''), eu);
   }
 
+  /**
+   * Enfeite: nao faz nada, e esse e o ponto. Cada um desenhado na mao em cima
+   * de um tile de 16px, com um pedacinho que se move pra herdade nao parecer
+   * uma foto parada.
+   */
+  #enfeite(x, y, chave) {
+    const { ctx } = this;
+    const t = this.frame;
+    if (chave === 'flores') {
+      // tres girassois de alturas diferentes, balancando fora de compasso
+      for (const [i, dx] of [2, 7, 12].entries()) {
+        const alto = [9, 12, 10][i];
+        const sopro = Math.round(Math.sin(t / 22 + i * 2) * 1.4);
+        ctx.fillStyle = P.copa2;
+        for (let k = 0; k < alto; k++) ctx.fillRect(x + dx + Math.round((sopro * k) / alto), y + 15 - k, 1, 1);
+        ctx.fillStyle = '#4a7a2a';
+        ctx.fillRect(x + dx - 2 + sopro, y + 14 - alto + 3, 2, 1);
+        ctx.fillRect(x + dx + 1 + sopro, y + 14 - alto + 4, 2, 1);
+        const cx = x + dx + sopro, cy = y + 15 - alto;
+        ctx.fillStyle = P.ouro; ctx.fillRect(cx - 2, cy - 2, 5, 5);
+        ctx.fillStyle = '#e09a16'; ctx.fillRect(cx - 2, cy - 2, 1, 1); ctx.fillRect(cx + 2, cy + 2, 1, 1);
+        ctx.fillStyle = '#6b3f12'; ctx.fillRect(cx - 1, cy - 1, 3, 3);
+      }
+      return;
+    }
+    if (chave === 'lampiao') {
+      ctx.fillStyle = P.pedra; ctx.fillRect(x + 6, y + 13, 5, 2);
+      ctx.fillStyle = P.ink; ctx.fillRect(x + 8, y + 4, 2, 10);
+      ctx.fillRect(x + 6, y + 2, 6, 1); ctx.fillRect(x + 5, y + 3, 8, 1);
+      // a chama pisca: so dois quadros, como lampiao mesmo
+      const vivo = (t >> 4) % 2 === 0;
+      ctx.fillStyle = vivo ? '#ffe9a8' : '#f4b83f';
+      ctx.fillRect(x + 6, y + 4, 5, 5);
+      ctx.fillStyle = vivo ? P.ouro : '#d89a20'; ctx.fillRect(x + 7, y + 5, 3, 3);
+      ctx.fillStyle = 'rgba(244,184,63,.18)'; ctx.fillRect(x + 3, y + 2, 11, 10);
+      return;
+    }
+    if (chave === 'fonte') {
+      ctx.fillStyle = P.pedra; ctx.fillRect(x + 1, y + 8, 14, 6);
+      ctx.fillStyle = P.pedra2; ctx.fillRect(x + 1, y + 8, 14, 1); ctx.fillRect(x + 6, y + 2, 4, 7);
+      ctx.fillStyle = P.agua; ctx.fillRect(x + 3, y + 10, 10, 3);
+      ctx.fillStyle = P.agua2;
+      // o jato cai, bate e some: tres quadros que repetem
+      const q = (t >> 3) % 3;
+      ctx.fillRect(x + 7, y + 1, 2, 2 + q * 2);
+      ctx.fillRect(x + 4 - q, y + 9 + q, 1, 1); ctx.fillRect(x + 11 + q, y + 9 + q, 1, 1);
+      ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.fillRect(x + 4, y + 10, 3, 1);
+      return;
+    }
+    if (chave === 'pombal') {
+      ctx.fillStyle = P.tronco; ctx.fillRect(x + 7, y + 8, 2, 8);
+      ctx.fillStyle = P.parede; ctx.fillRect(x + 2, y + 3, 12, 6);
+      ctx.fillStyle = P.telhado; ctx.fillRect(x + 1, y + 1, 14, 3);
+      ctx.fillStyle = P.ink; ctx.fillRect(x + 4, y + 5, 2, 2); ctx.fillRect(x + 10, y + 5, 2, 2);
+      // um pombo na porta, outro dando a volta por cima
+      const volta = (t >> 5) % 4;
+      ctx.fillStyle = '#e8e8ea';
+      if (volta !== 2) { ctx.fillRect(x + 6, y + 9, 4, 2); ctx.fillRect(x + 9, y + 8, 2, 2); }
+      if (volta >= 1) {
+        const px = x + 1 + volta * 4, py = y - 2 - (volta % 2);
+        ctx.fillRect(px, py, 3, 2);
+        ctx.fillStyle = '#b9bcc4'; ctx.fillRect(px + ((t >> 2) % 2 ? -1 : 2), py - 1, 2, 1);
+      }
+      return;
+    }
+    if (chave === 'estatua') {
+      ctx.fillStyle = P.pedra; ctx.fillRect(x + 3, y + 12, 10, 3);
+      ctx.fillStyle = P.pedra2; ctx.fillRect(x + 3, y + 12, 10, 1);
+      ctx.fillStyle = '#9aa092'; ctx.fillRect(x + 6, y + 4, 4, 8);
+      ctx.fillRect(x + 4, y + 6, 2, 4); ctx.fillRect(x + 10, y + 6, 2, 4);
+      ctx.fillStyle = P.pedra2; ctx.fillRect(x + 6, y + 1, 4, 4);
+      ctx.fillStyle = P.pedra; ctx.fillRect(x + 6, y + 1, 1, 4); ctx.fillRect(x + 6, y + 4, 4, 1);
+      // um brilho que passa de vez em quando, pra ficar claro que e de pedra lisa
+      const lampejo = (t >> 2) % 60;
+      if (lampejo < 6) { ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(x + 7 + lampejo % 3, y + 2 + lampejo, 1, 2); }
+      return;
+    }
+  }
   #casa(x, y, eu) {
     const { ctx } = this;
     ctx.fillStyle = P.parede; ctx.fillRect(x + 2, y + 12, 28, 18);

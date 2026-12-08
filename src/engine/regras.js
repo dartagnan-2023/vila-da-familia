@@ -1,6 +1,6 @@
 import {
   CULTURAS, PRODUTOS, CONSTRUCOES, OBRAS, CONFIG, SPRITES, TEMPO, PROBLEMAS, MISSOES, XP,
-  nivelDe, precoDe, nomeDe, xpDe, VENDINHA, EMOCOES, FUNDO, METAS, FEIRA, MUTIRAO, ADUBO, FESTA,
+  nivelDe, precoDe, nomeDe, xpDe, VENDINHA, EMOCOES, FUNDO, METAS, FEIRA, MUTIRAO, ADUBO, FESTA, ENFEITES, ENFEITE_HARMONIA, enfeiteDe,
 } from './conteudo.js';
 import { criarJogador, herdadeDe, herdadeLivre, vizinhas, temConstrucao, obraConcluida, faseDaVila, temObraAberta } from './mundo.js';
 import { rngPara } from './rng.js';
@@ -856,6 +856,32 @@ export const REGRAS = {
     },
   },
 
+  // Enfeitar: o unico gasto do jogo que nao compra vantagem nenhuma.
+  ENFEITAR: {
+    valida(mundo, cmd) {
+      const erro = checaBase(mundo, cmd);
+      if (erro) return erro;
+      const e = enfeiteDe(cmd.enfeite);
+      if (!e) return 'escolha o enfeite';
+      const p = mundo.jogadores[cmd.por];
+      const her = mundo.herdades[p.herdade];
+      if (!her) return 'voce ainda nao tem herdade';
+      if ((her.enfeites ?? []).includes(e.chave)) return `${e.nome} ja esta na sua herdade`;
+      if (p.inventario.moedas < e.preco) return `faltam ${e.preco - p.inventario.moedas} 🪙 pr${/^[ao]/i.test(e.nome) ? 'a' : 'o'} ${e.nome.toLowerCase()}`;
+      return null;
+    },
+    emite(mundo, cmd) {
+      const e = enfeiteDe(cmd.enfeite);
+      const p = mundo.jogadores[cmd.por];
+      return [{
+        tipo: 'ENFEITOU',
+        ator: cmd.por,
+        dados: { enfeite: e.chave, nome: e.nome, icone: e.icone, preco: e.preco, herdade: p.herdade, xp: XP.doar },
+        comuns: { harmonia: ENFEITE_HARMONIA },
+        texto: `${nome(mundo, cmd.por)} pos ${e.icone} ${e.nome} na herdade (${e.preco} 🪙).`,
+      }];
+    },
+  },
   DOAR: {
     valida(mundo, cmd) {
       const erro = checaBase(mundo, cmd);

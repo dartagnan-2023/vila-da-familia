@@ -212,6 +212,16 @@ const REDUCERS = {
     xp(mundo, ev.ator, d.xp);
   },
 
+  ENFEITOU(mundo, ev, d) {
+    const quem = j(mundo, ev.ator);
+    quem.inventario.moedas -= d.preco;
+    const her = h(mundo, d.herdade);
+    // ??= porque as herdades nasceram antes dos enfeites existirem.
+    her.enfeites ??= [];
+    if (!her.enfeites.includes(d.enfeite)) her.enfeites.push(d.enfeite);
+    conta(mundo, ev.ator, 'enfeites');
+    xp(mundo, ev.ator, d.xp);
+  },
   ADUBOU(mundo, ev, d) {
     const quem = j(mundo, ev.ator);
     quem.inventario.moedas -= d.preco;

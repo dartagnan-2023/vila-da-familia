@@ -2,7 +2,7 @@ import { Motor } from '../src/engine/motor.js';
 import { visao, acoesPossiveis } from '../src/engine/apresentador.js';
 import { novaChave, lerChave, extrairChave } from '../src/engine/convite.js';
 import { TransporteLocal, Sessao } from '../src/net/transporte.js';
-import { CULTURAS, PRODUTOS, TEMPO, xpParaNivel, nivelDe, FEIRA, ADUBO, FESTA } from '../src/engine/conteudo.js';
+import { CULTURAS, PRODUTOS, TEMPO, xpParaNivel, nivelDe, FEIRA, ADUBO, FESTA, ENFEITES, ENFEITE_HARMONIA } from '../src/engine/conteudo.js';
 import { estaMadura, velocidade } from '../src/engine/tempo.js';
 import { gerarEncomenda, missoesDoDia } from '../src/engine/regras.js';
 
@@ -855,6 +855,60 @@ await teste('acabada a festa, a proxima comeca com a lista de donos limpa', () =
 });
 
 
+
+await teste('enfeitar: paga, fica na herdade pra todo mundo ver, e um de cada', () => {
+  const m = vilaCom('Ana', 'Bia');
+  const flor = ENFEITES[0];
+  m.mundo.jogadores.ana.inventario.moedas = flor.preco;
+  m.mundo.comuns.harmonia = 50;
+
+  const antes = visao(m.mundo, 'ana').enfeites;
+  igual(antes.meus, 0);
+  igual(antes.lista[0].posso, true);
+  igual(antes.custoDoResto, ENFEITES.reduce((a, e) => a + e.preco, 0), 'a conta do que falta e a lista inteira');
+
+  ok(manda(m, { tipo: 'ENFEITAR', por: 'ana', enfeite: flor.chave }).ok);
+  const her = m.mundo.herdades[m.mundo.jogadores.ana.herdade];
+  igual(her.enfeites.join(), flor.chave, 'o enfeite fica na herdade, nao no bolso');
+  igual(m.mundo.jogadores.ana.inventario.moedas, 0, 'e o dinheiro sai');
+  igual(m.mundo.comuns.harmonia, 50 + ENFEITE_HARMONIA, 'a vila sente');
+
+  // A Bia ve o enfeite da Ana no mapa dela? Ve pelo mundo, que e de todos.
+  igual(m.mundo.herdades[m.mundo.jogadores.ana.herdade].enfeites.length, 1);
+  igual(visao(m.mundo, 'bia').enfeites.meus, 0, 'mas na vitrine da Bia ainda falta o dela');
+
+  m.mundo.jogadores.ana.inventario.moedas = flor.preco;
+  const r = manda(m, { tipo: 'ENFEITAR', por: 'ana', enfeite: flor.chave });
+  igual(r.ok, false, 'dois iguais na mesma herdade, nao');
+  igual(visao(m.mundo, 'ana').enfeites.lista[0].tenho, true);
+  igual(visao(m.mundo, 'ana').enfeites.lista[0].motivo, 'já está na sua herdade');
+});
+
+await teste('sem a moeda inteira o enfeite nao sai, e a tela diz quanto falta', () => {
+  const m = vilaCom('Ana');
+  const estatua = ENFEITES.at(-1);
+  m.mundo.jogadores.ana.inventario.moedas = estatua.preco - 10;
+
+  igual(manda(m, { tipo: 'ENFEITAR', por: 'ana', enfeite: estatua.chave }).ok, false);
+  const vista = visao(m.mundo, 'ana').enfeites.lista.at(-1);
+  igual(vista.posso, false);
+  igual(vista.motivo, 'faltam 10 🪙');
+  igual(m.mundo.jogadores.ana.inventario.moedas, estatua.preco - 10, 'e nada foi cobrado');
+});
+
+await teste('enfeite nao muda nada do jogo: so o cenario e a harmonia', () => {
+  const m = vilaCom('Ana');
+  const her = m.mundo.herdades[m.mundo.jogadores.ana.herdade];
+  m.mundo.jogadores.ana.inventario.moedas = 99999;
+  const fert = her.fertilidade, solo = m.mundo.comuns.solo, vagas = her.construcoes.length;
+
+  for (const e of ENFEITES) ok(manda(m, { tipo: 'ENFEITAR', por: 'ana', enfeite: e.chave }).ok);
+  igual(her.enfeites.length, ENFEITES.length, 'cabem os cinco');
+  igual(her.fertilidade, fert, 'a terra da herdade nao muda');
+  igual(m.mundo.comuns.solo, solo, 'a terra da vila nao muda');
+  igual(her.construcoes.length, vagas, 'e nao ocupa vaga de benfeitoria');
+  igual(visao(m.mundo, 'ana').enfeites.custoDoResto, 0);
+});
 
 console.log(`\n${passou} passaram, ${falhou} falharam\n`);
 process.exit(falhou ? 1 : 0);

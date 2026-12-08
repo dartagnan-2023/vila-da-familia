@@ -1,6 +1,6 @@
 import {
   CULTURAS, PRODUTOS, CONSTRUCOES, OBRAS, LIMIARES, CONFIG, PROBLEMAS, TEMPO, EMOCOES,
-  nivelDe, xpParaNivel, precoDe, nomeDe, FUNDO, FEIRA, ADUBO, FESTA,
+  nivelDe, xpParaNivel, precoDe, nomeDe, FUNDO, FEIRA, ADUBO, FESTA, ENFEITES, ENFEITE_HARMONIA,
 } from './conteudo.js';
 import { vizinhas, temConstrucao, obrasDaVez, faseDaVila } from './mundo.js';
 import { REGRAS, missoesDoDia, lotesDe, vagasDe, tetoDeVagas, cumpriramACota, filaDe } from './regras.js';
@@ -44,6 +44,28 @@ function vistaDaFesta(mundo, eu) {
   };
 }
 
+/**
+ * A vitrine dos enfeites: o que ja esta na minha herdade, o que da pra pagar
+ * e, quando nao da, exatamente quanto falta. Tudo sempre na lista — item que
+ * desaparece nao ensina nada a quem esta olhando.
+ */
+function vistaDosEnfeites(mundo, eu, minha) {
+  const meus = minha?.enfeites ?? [];
+  const moedas = eu?.inventario?.moedas ?? 0;
+  return {
+    harmonia: ENFEITE_HARMONIA,
+    meus: meus.length,
+    total: ENFEITES.length,
+    custoDoResto: ENFEITES.filter((e) => !meus.includes(e.chave)).reduce((a, e) => a + e.preco, 0),
+    lista: ENFEITES.map((e) => ({
+      ...e,
+      tenho: meus.includes(e.chave),
+      posso: Boolean(eu) && !meus.includes(e.chave) && moedas >= e.preco,
+      motivo: !eu ? '' : meus.includes(e.chave) ? 'já está na sua herdade'
+        : moedas >= e.preco ? '' : `faltam ${e.preco - moedas} 🪙`,
+    })),
+  };
+}
 function vistaDoAdubo(mundo, eu) {
   const falta = ADUBO.preco - (eu?.inventario?.moedas ?? 0);
   const cheia = mundo.comuns.solo >= CONFIG.comumMax;
@@ -98,6 +120,7 @@ export function visao(mundoCru, jogadorId, agora = mundoCru.agora) {
     })),
     adubo: vistaDoAdubo(mundo, eu),
     festa: vistaDaFesta(mundo, eu),
+    enfeites: vistaDosEnfeites(mundo, eu, minha),
     minhaHerdade: minha && herdadeView(mundo, minha, eu),
     mapa: Object.values(mundo.herdades).map((h) => ({
       id: h.id, x: h.x, y: h.y, nome: h.nome, dono: h.dono,
