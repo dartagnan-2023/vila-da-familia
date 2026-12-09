@@ -73,7 +73,7 @@ function telaEntrada() {
   // gente nessa vila — e, se tiver, a lista "Voltar pra vila" volta a
   // aparecer em vez de sumir atras do convite.
   const naUrl = chaveDaUrl();
-  const convite = naUrl && !vilas.some((v) => v.chave === naUrl && v.eu) ? naUrl : null;
+  const convite = naUrl && !vilas.some((v) => v.chave === naUrl) ? naUrl : null;
   $('entrada').hidden = false;
   $('entrada').innerHTML = `
   <div class="caixa">
@@ -154,16 +154,67 @@ async function abrirVila(chave, nomeJogador) {
   const mesmoNome = (a, b) => a && b && a.trim().toLowerCase() === b.trim().toLowerCase();
   if (nomeJogador && !mesmoNome(salvo?.nome, nomeJogador)) {
     const jaExiste = Object.values(app.motor.mundo.jogadores).find((p) => mesmoNome(p.nome, nomeJogador));
-    if (jaExiste) trocarDeFamiliar(jaExiste.id); else await entrarComoFamiliar(nomeJogador);
+    if (jaExiste) trocarDeFamiliar(jaExiste.id);
+    // Vila com gente dentro e um nome que nao bate com ninguem: confere antes
+    // de criar pessoa nova. Vila vazia e outra coisa — ai a pessoa e a primeira.
+    else if (gentePraEscolher().length) return telaQuemEVoce(chave, nomeJogador);
+    else await entrarComoFamiliar(nomeJogador);
   }
-  if (!app.eu || !app.motor.mundo.jogadores[app.eu]) app.eu = Object.keys(app.motor.mundo.jogadores)[0] ?? null;
-  if (!app.eu) return toast('diga seu nome para entrar na vila', 'ruim');
+  // Aparelho que nao sabe quem e: PERGUNTA. Isto aqui pegava o primeiro da
+  // lista calado, o que e pior ainda que criar gente nova — abria a vila com
+  // voce fingindo ser outra pessoa.
+  if (!app.eu || !app.motor.mundo.jogadores[app.eu]) {
+    if (gentePraEscolher().length) return telaQuemEVoce(chave, null);
+    return toast('diga seu nome para entrar na vila', 'ruim');
+  }
   trocarDeFamiliar(app.eu);
+  finalizarEntrada(chave);
+}
+
+function finalizarEntrada(chave) {
   localStorage.setItem('vila:ultima', chave);
   $('entrada').hidden = true;
   if (location.search) history.replaceState(null, '', location.pathname);
   pinta();
   guia();
+}
+
+/** Pra se reconhecer na lista: nivel e quando a pessoa jogou pela ultima vez.
+ *  O nome da herdade nao servia — e o proprio nome de novo. */
+function ultimaVezDe(x) {
+  const nv = nivelDe(x.xp ?? 0);
+  const hoje = app.motor.mundo.dataDoDia;
+  if (!x.agiuEm) return `nível ${nv}`;
+  if (x.agiuEm === hoje) return `nível ${nv} · jogou hoje`;
+  const [a, m, dd] = x.agiuEm.split('-');
+  return `nível ${nv} · última vez ${dd}/${m}`;
+}
+
+/** Quem da vila da pra assumir: todo mundo menos o Pipo, que e o robo. */
+const gentePraEscolher = () => Object.values(app.motor?.mundo?.jogadores ?? {}).filter((x) => x.nome !== 'Pipo');
+
+// "Vamos implementar uma forma de identificar que o usuario e o mesmo, mas
+// entrando numa plataforma diferente" (Leandro, 09/12). O aparelho novo nao
+// tem como saber quem voce e — mas a VILA sabe, e ela ja esta carregada aqui.
+// Entao em vez de adivinhar pelo nome digitado (foi assim que nasceu o
+// Lelecs: nome diferente, pessoa nova, sem ninguem perguntar nada), mostra a
+// familia e deixa voce se apontar. Criar gente nova vira uma escolha, nao um
+// acidente.
+let entradaPendente = null;
+function telaQuemEVoce(chave, nomeDigitado) {
+  entradaPendente = { chave, nome: nomeDigitado };
+  const gente = gentePraEscolher();
+  $('entrada').hidden = false;
+  $('entrada').innerHTML = `
+  <div class="caixa">
+    <h1>👋 Quem é você?</h1>
+    <p class="sub">${esc(app.motor.mundo.nome)} já tem gente dentro. Toque no seu nome — é a mesma horta, de qualquer aparelho.</p>
+    <div class="lista" style="margin-bottom:14px">${gente.map((x) => `<button class="item" data-acao="sou-eu" data-id="${esc(x.id)}"><span class="ic">${x.sprite}</span><span class="txt"><b>${esc(x.nome)}</b>${esc(ultimaVezDe(x))}</span>›</button>`).join('')}</div>
+    <h3 style="margin:0 0 6px;font-family:'Baloo 2'">Não estou na lista</h3>
+    <input class="campo" id="in-novo" maxlength="18" placeholder="Seu nome (ex: Vovó Rosa)" value="${esc(nomeDigitado ?? '')}"/>
+    <button class="btn cheio fraco" data-acao="sou-novo">Sou novo(a) aqui — criar minha horta</button>
+    <p class="mini" style="margin-top:10px">Criar aqui faz uma pessoa NOVA na vila, com herdade vazia. Se você já joga, seu nome está na lista acima.</p>
+  </div>`;
 }
 
 let virando = null;
@@ -944,6 +995,25 @@ document.addEventListener('click', async (e) => {
   const d = alvo.dataset;
   const v = app.motor && app.eu ? v_() : null;
   const acoes = {
+    'sou-eu': () => entradaUnica('entrando…', async () => {
+      const { chave } = entradaPendente ?? {};
+      trocarDeFamiliar(d.id);
+      await virarDiasPendentes();
+      finalizarEntrada(chave ?? app.chave);
+      toast(`👋 bem-vindo de volta, ${app.motor.mundo.jogadores[d.id]?.nome ?? ''}`, 'bom');
+    }),
+    'sou-novo': () => {
+      const nome = $('in-novo').value.trim();
+      if (!nome) return toast('diga seu nome primeiro', 'ruim');
+      const igual = gentePraEscolher().find((x) => x.nome.trim().toLowerCase() === nome.toLowerCase());
+      if (igual) return toast(`já tem ${igual.nome} nessa vila — toque no nome lá em cima`, 'ruim');
+      entradaUnica('criando tua horta…', async () => {
+        const chave = entradaPendente?.chave ?? app.chave;
+        await entrarComoFamiliar(nome);
+        await virarDiasPendentes();
+        finalizarEntrada(chave);
+      });
+    },
     'usar-chave': () => { const nome = $('in-nome').value.trim(); if (!nome) return toast('diga seu nome primeiro', 'ruim'); entradaUnica('procurando a vila…', () => usarChave($('in-chave').value, nome)); },
     'abrir-vila': () => entradaUnica('abrindo a vila…', () => abrirVila(d.chave, $('in-nome')?.value.trim() || null)),
     fundar: () => { const vila = $('in-vila').value.trim(), nome = $('in-nome').value.trim(); const k = extrairChave(vila); if (k) return usarChave(k, nome); if (!vila || !nome) return toast('preencha o nome da vila e o seu', 'ruim'); fundar(vila, nome); },
@@ -1356,11 +1426,12 @@ telaEntrada();
   const ultima = localStorage.getItem('vila:ultima');
   // Pela mesma porta dos cliques: assim o botão da vila na tela de entrada
   // pega carona nesta abertura em vez de começar outra por cima dela.
-  // Chave na URL que ja e minha (o toque no aviso do Pipo): entra direto, sem
-  // perguntar nome nenhum. Chave de vila estranha: ai sim e convite, e a tela
-  // de entrada fica de pe esperando o nome.
+  // Chave na URL de uma vila que este aparelho conhece (o toque no aviso do
+  // Pipo): entra direto. Se ele conhece a vila mas nao sabe quem eu sou —
+  // aparelho novo, aba anonima, cache limpo — quem pergunta e a tela "Quem e
+  // voce?", com a familia na lista. Chave de vila estranha: ai sim e convite.
   const naUrl = chaveDaUrl();
-  const minha = naUrl && vilasSalvas().some((x) => x.chave === naUrl && x.eu) ? naUrl : null;
+  const minha = naUrl && vilasSalvas().some((x) => x.chave === naUrl) ? naUrl : null;
   const abrir = minha ?? (!naUrl && ultima && vilasSalvas().some((x) => x.chave === ultima) ? ultima : null);
   if (abrir) entradaUnica('abrindo a vila…', () => abrirVila(abrir, null));
 }
