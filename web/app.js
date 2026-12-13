@@ -767,6 +767,30 @@ function folhaObra() {
 // precisa. O Pipo cumpre a cota dele e para; a familia fecha o resto.
 // Pagar festa: tres tamanhos porque o ponto e ESCOLHER quanto gastar. O botao
 // de cada um fica sempre e diz o motivo quando nao da — mesma regra do pao.
+/**
+ * O recado pronto do botao "Cobrar a familia".
+ *
+ * Era um texto fixo mandando fazer Composteira. Em 12/12 as cinco herdades da
+ * Vila Gomes ja tinham a sua, e mesmo assim tres pessoas clicaram no botao e
+ * mandaram pra vila um conselho sem nada pra fazer — a terra ficou 13 dias
+ * presa abaixo do limiar da praga enquanto a familia repassava o aviso errado.
+ * Entao o recado agora olha o estado: so cobra composteira de quem realmente
+ * falta, e quando todo mundo ja tem, cobra o que de fato levanta a terra.
+ */
+function recadoDaTerra() {
+  const m = app.motor.mundo;
+  const semComposteira = Object.values(m.herdades)
+    .filter((h) => h.dono && !h.construcoes.includes('solo'))
+    .map((h) => m.jogadores[h.dono]?.nome)
+    .filter(Boolean);
+  const terra = m.comuns.solo;
+  if (semComposteira.length) {
+    return `A terra da vila tá no chão (${terra} de 100). Falta a Composteira de: ${semComposteira.join(', ')} — 5 madeira e 10 moedas, e não ocupa vaga.`;
+  }
+  // Todo mundo ja tem a sua: o que sobra e adubo e segurar as culturas pesadas.
+  return `A terra da vila tá no chão (${terra} de 100) e composteira todo mundo já tem. O que levanta agora: um saco de adubo no Mercado (100 🪙, +10, um por pessoa por dia) e segurar café, arroz e abóbora — são elas que cansam a terra. Trigo, flor e milho não tiram nada.`;
+}
+
 function folhaEnfeites() {
   const v = v_();
   const en = v.enfeites;
@@ -1165,7 +1189,7 @@ document.addEventListener('click', async (e) => {
       // Cobrou? Entao o recado e com os outros. O cartaz cala pra ele ate amanha.
       localStorage.setItem('vila:cobrei:solo', hojeLocal());
       folhaConversa(null);
-      setTimeout(() => { const i = $('in-recado'); if (i && !i.value) { i.value = 'A terra da vila tá no chão. Quem ainda não tem Composteira, faz a sua: 5 madeira e 10 moedas, e não ocupa vaga.'; i.focus(); } }, 150);
+      setTimeout(() => { const i = $('in-recado'); if (i && !i.value) { i.value = recadoDaTerra(); i.focus(); } }, 150);
     },
     'guia-de-novo': () => { fecha(); localStorage.setItem('vila:guia', '0'); guia(); },
     sino: async () => {
