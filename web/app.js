@@ -603,8 +603,21 @@ function folhaCeleiro() {
     ${v.vendinha.some((l) => l.minha) ? `<h3>À venda por você</h3><div class="lista">${v.vendinha.filter((l) => l.minha).map((l) => `<div class="item"><span class="ic">${l.icone}</span><span class="txt"><b>${l.qtd} ${esc(l.nome.toLowerCase())}</b>por ${l.preco} 🪙</span><button class="btn fraco" data-acao="retirar" data-lote="${l.lote}">Tirar</button></div>`).join('')}</div>` : ''}
     <h3>Seu celeiro <span class="mini">· ${v.hud.moedas} 🪙 no bolso</span></h3>
     ${v.hud.divida ? `<p class="aviso-divida">🤝 A vila levantou benfeitoria na sua terra enquanto você não estava. Você deve <b>${v.hud.divida} 🪙</b> pro caixa da família — sai um pouco por dia, do que sobrar. Dá pra jogar normal.</p>` : ''}
-    <div class="lista">${v.hud.colheita.map((c) => { const livre = Math.max(0, c.qtd - (reservado[c.cultura] ?? 0)); return `<div class="item duas"><span class="ic">${c.icone}</span><span class="txt"><b>${c.qtd} ${esc(c.nome.toLowerCase())}</b>${reservado[c.cultura] ? `${Math.min(c.qtd, reservado[c.cultura])} guardado(s) pra um pedido · ` : ''}feira paga ${c.preco} 🪙 cada</span>
-      <span class="acoes"><button class="btn fraco" data-acao="anunciar" data-item="${c.cultura}" ${livre ? '' : 'disabled'}>🏪 Pra família</button><button class="btn fraco" data-acao="vender" data-item="${c.cultura}" data-qtd="${livre}" ${livre ? '' : 'disabled'}>Feira ${livre ? `${livre * c.preco} 🪙` : ''}</button></span></div>`; }).join('') || '<p>Celeiro vazio. Colhe alguma coisa primeiro.</p>'}</div>
+    <div class="lista">${v.hud.colheita.map((c) => {
+      const guardado = Math.min(c.qtd, reservado[c.cultura] ?? 0);
+      const livre = Math.max(0, c.qtd - (reservado[c.cultura] ?? 0));
+      // Por que o motivo: estes dois botoes eram os UNICOS do app inteiro que
+      // apagavam sem dizer nada (varri a interface toda procurando). Quando os
+      // pedidos reservam tudo, "Feira" ficava ate sem o preco -- botao morto,
+      // sem preco e sem explicacao parece defeito do jogo. Foi o que aconteceu
+      // com o Leandro em 14/12: "estou impedido de fazer farinha, na tela nao
+      // me mostra o motivo... so esmaece o botao". Os 2 paes dele estavam
+      // inteiros guardados pra Quermesse.
+      const motivo = livre ? '' : guardado >= c.qtd
+        ? `teus ${c.qtd} ${c.nome.toLowerCase()} estão guardados pra um pedido — entrega o pedido pra liberar`
+        : 'nada livre pra vender';
+      return `<div class="item duas ${motivo ? 'apagado' : ''}"><span class="ic">${c.icone}</span><span class="txt"><b>${c.qtd} ${esc(c.nome.toLowerCase())}</b>${guardado ? `${guardado} guardado(s) pra um pedido · ` : ''}feira paga ${c.preco} 🪙 cada${motivo ? `<small class="motivo">⛔ ${esc(motivo)}</small>` : ''}</span>
+      <span class="acoes"><button class="btn fraco" data-acao="anunciar" data-item="${c.cultura}" ${livre ? '' : 'disabled'} title="${esc(motivo || 'pôr na vendinha da família')}">🏪 Pra família</button><button class="btn fraco" data-acao="vender" data-item="${c.cultura}" data-qtd="${livre}" ${livre ? '' : 'disabled'} title="${esc(motivo || `vender ${livre} na feira`)}">Feira ${livre ? `${livre * c.preco} 🪙` : ''}</button></span></div>`; }).join('') || '<p>Celeiro vazio. Colhe alguma coisa primeiro.</p>'}</div>
     <p class="mini" style="margin-top:10px">Vender pra família põe na vendinha por 1,5× o preço da feira (${v.minhaVendinha.lotes}/${v.minhaVendinha.maximo} lotes). "Feira" vende na hora pelo preço de feira, guardando o que seus pedidos precisam.</p>`);
 }
 
