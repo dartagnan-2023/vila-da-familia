@@ -484,6 +484,29 @@ function pinta() {
 
   const rodapeVila = `<p class="mini" style="margin:14px 4px 0;text-align:center">${esc(v.vila.nome)} · ${esc(v.vila.estacao)}, dia ${v.vila.dia} · ${v.vila.iconeClima} ${esc(v.vila.rotuloClima)} · 💧${v.comuns.find((c) => c.chave === 'agua').valor} 🌳${v.comuns.find((c) => c.chave === 'floresta').valor} ❤️${v.comuns.find((c) => c.chave === 'harmonia').valor} 🪨${v.comuns.find((c) => c.chave === 'solo').valor}</p>`
     + `<p style="margin:8px 4px 0;text-align:center"><button class="btn fraco" data-acao="adubar" ${v.adubo.pode ? '' : 'disabled'} title="${esc(v.adubo.motivo || 'um saco por pessoa por dia')}">🪣 Adubar a terra · ${v.adubo.preco} 🪙 por +${v.adubo.pontos}${v.adubo.pode ? '' : ` · ${esc(v.adubo.motivo)}`}</button></p>`;
+  // O painel do PC.
+  //
+  // No celular a barra de status cabe numa linha de texto miudo embaixo do mapa
+  // e esta de bom tamanho. No PC o mapa e a tela inteira, e aquela mesma linha
+  // virava um texto cinza perdido num mar de verde -- "despinguelado, parece uma
+  // favela do caramba" (Leandro, 15/12). O problema nao era so o estilo: numeros
+  // em fila ("93 100 100 25") escondem o que importa, que e QUAL deles esta em
+  // apuros. Aqui cada comum tem barra e cor pelo proprio estado, entao a terra em
+  // 25 fica vermelha e salta, em vez de parecer igual a mata em 100.
+  const ICONE_COMUM = { agua: '💧', floresta: '🌳', harmonia: '❤️', solo: '🪨' };
+  const painelVila = `<div class="painel">
+    <div class="painel-tit">${esc(v.vila.nome)}</div>
+    <div class="painel-sub">${esc(v.vila.estacao)}, dia ${v.vila.dia} · ${v.vila.iconeClima} ${esc(v.vila.rotuloClima)}</div>
+    <div class="comuns">${v.comuns.map((c) => `<div class="comum ${c.estado}">
+      <span class="cic">${ICONE_COMUM[c.chave] ?? '•'}</span>
+      <span class="cno">${esc(c.rotulo)}</span>
+      <span class="cva">${c.valor}</span>
+      <span class="cba"><i style="--p:${c.pct}%"></i></span>
+    </div>`).join('')}</div>
+    <button class="btn fraco painel-btn" data-acao="adubar" ${v.adubo.pode ? '' : 'disabled'} title="${esc(v.adubo.motivo || 'um saco por pessoa por dia')}">🪣 Adubar · ${v.adubo.preco} 🪙 por +${v.adubo.pontos}</button>
+    ${v.adubo.pode ? '' : `<p class="painel-pe">${esc(v.adubo.motivo)}</p>`}
+  </div>`;
+
   const blocoFeed = `
     ${v.sentimentos.length ? `<div class="titulo">💗 Como a família está</div>
     <button class="cartaz" data-acao="pipo"><span class="ic">${v.sentimentos[0].icone}</span><span class="txt"><b>${esc(v.sentimentos[0].nome)}${v.sentimentos[0].meu ? ' (você)' : ''} — ${esc(v.sentimentos[0].rotulo.toLowerCase())}</b>${v.sentimentos[0].texto ? `"${esc(v.sentimentos[0].texto)}"` : 'Toque pra dizer como você está.'}</span><span class="btn fraco">Falar</span></button>` : ''}
@@ -494,7 +517,7 @@ function pinta() {
   const meusPendentes = v.minhaHerdade.canteiros.filter((c) => c.pronto || c.problema).length;
   if (desktop()) {
     // PC: o mapa e o jogo. O resto abre por cima, uma tela de cada vez.
-    $('mundo').innerHTML = `<div class="palco"><div id="cena"></div>${rodapeVila.replace('class="mini"', 'class="mini legenda"')}</div>`;
+    $('mundo').innerHTML = `<div class="palco"><div id="cena"></div>${painelVila}</div>`;
     app.blocos = { horta: ['🏡 Minha horta', blocoHorta + blocoObra], lojas: ['📦 Pedidos e lojas', blocoRua], familia: ['👨‍👩‍👧 A família', blocoFamilia], feed: ['📜 Últimas da vila', blocoFeed] };
     pintaTelaDesk();
     $('rodape').innerHTML = `

@@ -162,9 +162,38 @@
     .phone{max-width:none;box-shadow:none;background:radial-gradient(ellipse at 50% 30%,#8bc34a,#5a9a3a 70%)}
     .topo{max-width:1400px;margin:0 auto;width:100%;background:none}
     .mundo{padding:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
-    .palco{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px 0}
-    .palco #cena{height:calc(100vh - 168px);aspect-ratio:464/576;max-width:100%;border-radius:12px;overflow:hidden;box-shadow:0 12px 0 rgba(62,39,35,.25),0 0 0 6px #c68642,0 0 0 10px #8d5524}
+    /* O mapa e o painel, lado a lado.
+       Era uma coluna so: mapa em cima, dois textos embaixo, tudo centralizado.
+       Duas coisas davam errado nisso. A altura do mapa vinha de uma conta fixa
+       (100vh - 168px) que nao batia com os irmaos, entao o flex encolhia o mapa
+       -- medido: pedia 600px e ficava com 384, um terco menor do que cabia. E o
+       formato do mapa e retrato, entao numa tela deitada sobrava um vazio verde
+       enorme dos dois lados, com os textos boiando nele.
+       Agora o grid da a coluna 1 inteira pro mapa (altura real, sem conta magica)
+       e poe o painel na coluna 2, que antes era so verde. */
+    .palco{height:100%;display:grid;grid-template-columns:auto minmax(250px,300px);grid-template-rows:auto auto 1fr;
+      align-items:start;justify-content:center;gap:0 26px;padding:14px 0;width:100%;max-width:1160px;margin:0 auto}
+    .palco #cena{grid-column:1;grid-row:1/4;align-self:stretch;min-height:0;width:auto;aspect-ratio:464/576;justify-self:end;
+      border-radius:12px;overflow:hidden;box-shadow:0 12px 0 rgba(62,39,35,.25),0 0 0 6px #c68642,0 0 0 10px #8d5524}
     .palco #cena canvas{width:100%!important;height:100%!important}
+    .painel{grid-column:2;grid-row:1;width:100%;box-sizing:border-box;background:var(--paper);border-radius:18px;
+      padding:16px 18px 14px;box-shadow:0 10px 0 rgba(62,39,35,.25),0 0 0 5px #c68642}
+    .painel-tit{font-family:"Baloo 2";font-size:22px;font-weight:800;line-height:1.1}
+    .painel-sub{font-size:13px;color:var(--ink2);font-weight:700;margin:2px 0 12px}
+    .comuns{display:grid;gap:9px}
+    .comum{display:grid;grid-template-columns:20px 1fr auto;grid-template-areas:"ic no va" "ba ba ba";align-items:center;gap:2px 7px}
+    .comum .cic{grid-area:ic;font-size:15px}
+    .comum .cno{grid-area:no;font-size:13px;font-weight:800;color:var(--ink2)}
+    .comum .cva{grid-area:va;font-family:"Baloo 2";font-size:16px;font-weight:800}
+    .comum .cba{grid-area:ba;height:8px;border-radius:4px;background:var(--paper2);overflow:hidden}
+    .comum .cba i{display:block;height:100%;width:var(--p,0%);background:var(--good);transition:width .4s}
+    /* a cor diz o estado: terra em 25 nao pode parecer mata em 100 */
+    .comum.alerta .cba i{background:var(--gold)}
+    .comum.alerta .cva{color:#b26a00}
+    .comum.critico .cba i{background:var(--red)}
+    .comum.critico .cva{color:var(--red)}
+    .painel-btn{width:100%;margin-top:14px;white-space:normal;line-height:1.3;font-size:14px;padding:11px 10px}
+    .painel-pe{margin:7px 0 0;font-size:12px;font-weight:700;color:var(--ink2);text-align:center;line-height:1.35}
     .legenda{color:#fff;text-shadow:0 1px 0 rgba(0,0,0,.4);font-size:13px!important;margin:0!important}
     .rodape{grid-template-columns:repeat(5,minmax(0,140px));justify-content:center;gap:12px;background:none;box-shadow:none;padding-bottom:14px}
     .rodape button{background:var(--paper);box-shadow:var(--shadow);padding:10px 8px;font-size:15px}
@@ -274,6 +303,11 @@
   .entrada details{margin-top:14px}
   .entrada summary{font-weight:900;cursor:pointer;color:var(--ink2)}
   .mundo{overscroll-behavior:contain;padding-bottom:130px}
+  /* Esses 130px sao a folga pra barra de navegacao flutuante do celular. No PC
+     a barra entra no fluxo, entao a folga vira altura morta -- e como esta
+     regra vem DEPOIS do @media, ela vencia por ordem de cascata e roubava 130px
+     do mapa (o palco ficava com 484 de 614). Por isso o mapa nascia pequeno. */
+  @media (min-width:960px){ .mundo{padding-bottom:0} }
   .nivel{flex:none}
   .redondo{position:relative;width:44px;height:44px;border-radius:50%;background:var(--paper);display:grid;place-items:center;font-size:22px;box-shadow:var(--shadow);flex:none}
   .redondo b{position:absolute;top:-4px;right:-4px;background:var(--red);color:#fff;border-radius:999px;min-width:22px;height:22px;display:grid;place-items:center;font-size:12px;font-family:"Baloo 2";animation:pulsa 1.2s infinite}
