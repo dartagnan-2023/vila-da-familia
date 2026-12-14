@@ -13,3 +13,6 @@ node_modules/
 .pipo-ouvido.json
 
 .pipo-dito.json
+
+# log da ponte do Pipo (um arquivo por dia, so da maquina)
+registro/
