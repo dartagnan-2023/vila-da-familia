@@ -19,8 +19,11 @@ export const CONFIG = {
   vagasNosNiveis: [10, 20, 30],      // e mais uma em cada um destes
   feedMax: 300,
   encomendasAbertas: 3,
-  filaMaquina: 5,               // quantos servicos cabem empilhados no moinho/forno
+  filaMaquina: 5,               // quantos cabiam empilhados no moinho/forno ATE 14/12/2026
+  filaMaquinaNova: 10,          // quantos cabem desde filaDesde (ver filaMaxima)
+  filaDesde: '2026-12-15',      // antes disto a fila era 5: o passado fica como estava
   moedaPorMinuto: 1,            // o que a encomenda paga pelo TEMPO que a planta leva
+  encomendaCadeia: '2026-12-15', // desde quando o pedido conta a cadeia inteira (ver minutosDaCadeia)
 };
 
 // A vendinha: cada um poe o que sobra a venda para a familia. O preco anda entre

@@ -12,6 +12,12 @@ import { projetar, estaMadura, prontaEm, duracaoCultura, rotuloDuracao, velocida
 // ---------------------------------------------------------------------------
 
 const ICONE_ITEM = { trigo: '🌾', milho: '🌽', abobora: '🎃', arroz: '🍚', flor: '🌻', cenoura: '🥕', cafe: '☕', farinha: '🫓', pao: '🍞', bolo: '🍰' };
+// Mesmo teto que regras.js usa, pela mesma data: a tela nao pode oferecer vaga
+// que o motor vai recusar, nem esconder vaga que existe.
+const tetoDaFila = (mundo) => (mundo.dataDoDia && mundo.dataDoDia >= CONFIG.filaDesde)
+  ? CONFIG.filaMaquinaNova
+  : CONFIG.filaMaquina;
+
 const ICONE_CONSTRUCAO = { agua: '🪣', poliniza: '🐝', solo: '♻️', estoque: '🏚️', ferramenta: '🔨', moinho: '🌀', forno: '🔥' };
 const ICONE_CLIMA = { sol: '☀️', sol_forte: '🔥', chuva: '🌧️', tempestade: '⛈️' };
 export const iconeDe = (chave) => ICONE_ITEM[chave] ?? '📦';
@@ -238,7 +244,7 @@ function herdadeView(mundo, h, eu) {
           pronto: x.prontoEm <= mundo.agora, falta: Math.max(0, x.prontoEm - mundo.agora),
           rotuloFalta: x.prontoEm <= mundo.agora ? 'pronto' : rotuloDuracao(x.prontoEm - mundo.agora) })),
         quantosProntos: prontos.length,
-        cabem: Math.max(0, CONFIG.filaMaquina - fila.length),
+        cabem: Math.max(0, tetoDaFila(mundo) - fila.length),
         tudoEm: ultimo ? Math.max(0, ultimo.prontoEm - mundo.agora) : 0,
         rotulo: !em ? 'livre'
           : prontos.length > 1 ? `${prontos.length} prontos!`

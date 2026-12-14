@@ -504,7 +504,8 @@ export const REGRAS = {
       const prod = PRODUTOS[cmd.produto];
       if (!prod) return 'produto desconhecido';
       if (!her.construcoes.includes(prod.maquina)) return `precisa de ${CONSTRUCOES[prod.maquina].nome}`;
-      if (filaDe(her, prod.maquina).length >= CONFIG.filaMaquina) return `a fila do ${CONSTRUCOES[prod.maquina].nome.toLowerCase()} está cheia (${CONFIG.filaMaquina})`;
+      const teto = filaMaxima(mundo);
+      if (filaDe(her, prod.maquina).length >= teto) return `a fila do ${CONSTRUCOES[prod.maquina].nome.toLowerCase()} está cheia (${teto})`;
       if (!temNoCeleiro(mundo.jogadores[cmd.por], prod.entrada)) {
         return `precisa de ${Object.entries(prod.entrada).map(([k, q]) => `${q} ${nomeDe(k).toLowerCase()}`).join(' + ')}`;
       }
@@ -987,10 +988,68 @@ export const CLIENTES = ['a Padaria da Esquina', 'o Mercadinho', 'a Feira de Dom
  * Uma encomenda para este jogador: pede o que ele JA consegue produzir no
  * nivel atual, paga 50% acima do preco de balcao, mais XP.
  */
+/**
+ * Quantos servicos cabem na fila de uma maquina.
+ *
+ * Era 5 fixo. Com 5, os 6 paes que as encomendas do Leandro pediam em 14/12
+ * exigiam tres voltas no moinho e duas no forno -- cinco idas ao jogo, cada uma
+ * esperando a fila esvaziar. Nao era lento, era repetitivo: "fica travado".
+ * Com 10 cabem duas voltas no moinho e uma no forno.
+ *
+ * Tem data porque o teto entra na VALIDACAO: aumentar sem data faria o replay
+ * aceitar producoes que o jogo recusou no passado por fila cheia, e o celeiro
+ * da familia mudava sozinho. Medido: o trigo do Leandro ia de 25 pra 8 e uma
+ * encomenda virava outra. O passado fica como estava.
+ */
+const filaMaxima = (mundo) => (mundo.dataDoDia && mundo.dataDoDia >= CONFIG.filaDesde)
+  ? CONFIG.filaMaquinaNova
+  : CONFIG.filaMaquina;
+
+/** * Quanto tempo o cliente REALMENTE espera por uma unidade.
+ *
+ * Para uma cultura e o que sempre foi: minutos do canteiro divididos pelo que
+ * o pe rende. Para um produto de maquina, o calculo antigo contava so a ultima
+ * etapa -- pao "levava 5 min", o tempo do forno -- e ignorava que esses 5 min
+ * so comecam depois de 2 farinhas (6 min de moinho) que por sua vez vieram de
+ * 4 trigos (8 min de canteiro). Pao custa 15 min, nao 5.
+ *
+ * O efeito disso no jogo, medido em 14/12 na Vila Gomes: as TRES encomendas
+ * abertas do Leandro pediam pao, somando 6 paes = 12 farinhas = 24 trigos, o
+ * que com a fila de 5 exigia cinco idas ao jogo. "Tenho uma demanda grande por
+ * pao, e o que mais aparece... fica travado." O gerador achava que estava
+ * pedindo 30 minutinhos de trabalho; pedia 90.
+ *
+ * E o mesmo erro cobrava barato: o preco da encomenda tambem sai daqui, entao
+ * pao e bolo pagavam por uma fracao do tempo que custam.
+ *
+ * A intencao ja estava escrita no comentario de gerarEncomenda ("o cliente pede
+ * o que cabe em meia hora de espera"); o que faltava era a conta cumprir.
+ */
+function minutosDaCadeia(chave, prof = 0) {
+  if (prof > 6) return 0; // cinto de seguranca: receita nao tem ciclo, mas se tiver, nao trava
+  const c = CULTURAS[chave];
+  if (c) return c.minutos / Math.max(1, c.rende);
+  const prod = PRODUTOS[chave];
+  if (!prod) return 0;
+  return prod.minutos + Object.entries(prod.entrada)
+    .reduce((s, [ik, iq]) => s + minutosDaCadeia(ik, prof + 1) * iq, 0);
+}
+
+/** A conta antiga, preservada: o log inteiro e reproduzido a cada abertura, e
+ *  mudar isto para tras reescreveria TODA encomenda que a familia ja cumpriu.
+ *  Medido: sem a data, as 3 encomendas abertas do Leandro viravam outras tres,
+ *  de outros clientes, e o trigo dele caia de 25 para 12. Por isso a data. */
+const minutosComoAntes = (chave) => CULTURAS[chave]
+  ? CULTURAS[chave].minutos / Math.max(1, CULTURAS[chave].rende)
+  : PRODUTOS[chave].minutos;
+
 export function gerarEncomenda(mundo, p, n) {
   const rnd = rngPara(mundo.semente, n, `encomenda:${p.id}`);
   const nv = nivel(p);
   const her = mundo.herdades[p.herdade];
+  // Vila velha segue com a conta velha, pra historia nao mudar embaixo dela.
+  const relogio = (mundo.dataDoDia && mundo.dataDoDia >= CONFIG.encomendaCadeia)
+    ? minutosDaCadeia : minutosComoAntes;
   const opcoes = Object.keys(CULTURAS).filter((k) => CULTURAS[k].nivel <= nv);
   for (const [k, prod] of Object.entries(PRODUTOS)) if (her?.construcoes.includes(prod.maquina)) opcoes.push(k);
   const quantos = 1 + Math.floor(rnd() * Math.min(3, opcoes.length));
@@ -999,7 +1058,7 @@ export function gerarEncomenda(mundo, p, n) {
     const k = opcoes[Math.floor(rnd() * opcoes.length)];
     // A quantidade sai do relogio, nao do acaso: o cliente pede o que cabe em
     // meia hora de espera. Senao vinha "11 cafes" = dois dias de jogo.
-    const porUnidade = CULTURAS[k] ? CULTURAS[k].minutos / Math.max(1, CULTURAS[k].rende) : PRODUTOS[k].minutos;
+    const porUnidade = relogio(k);
     const alvo = 4 + Math.floor(rnd() * 16);
     const base = Math.max(1, Math.min(10, Math.round(alvo / porUnidade)));
     itens[k] = (itens[k] ?? 0) + base;
@@ -1011,7 +1070,7 @@ export function gerarEncomenda(mundo, p, n) {
   const minutos = Object.entries(itens).reduce((s, [k, q]) => {
     const c = CULTURAS[k], prod = PRODUTOS[k];
     if (c) return s + (c.minutos / Math.max(1, c.rende)) * q;
-    if (prod) return s + prod.minutos * q;
+    if (prod) return s + relogio(k) * q;
     return s;
   }, 0);
   // O Mercado da vila paga 20% a mais em tudo que sair daqui pra frente.

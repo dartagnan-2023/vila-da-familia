@@ -2,7 +2,7 @@ import { Motor } from '../src/engine/motor.js';
 import { visao, acoesPossiveis } from '../src/engine/apresentador.js';
 import { novaChave, lerChave, extrairChave } from '../src/engine/convite.js';
 import { TransporteLocal, Sessao } from '../src/net/transporte.js';
-import { CULTURAS, PRODUTOS, TEMPO, xpParaNivel, nivelDe, FEIRA, ADUBO, FESTA, ENFEITES, ENFEITE_HARMONIA } from '../src/engine/conteudo.js';
+import { CULTURAS, PRODUTOS, TEMPO, xpParaNivel, nivelDe, FEIRA, ADUBO, FESTA, ENFEITES, ENFEITE_HARMONIA, CONFIG } from '../src/engine/conteudo.js';
 import { estaMadura, velocidade } from '../src/engine/tempo.js';
 import { gerarEncomenda, missoesDoDia } from '../src/engine/regras.js';
 
@@ -910,5 +910,91 @@ await teste('enfeite nao muda nada do jogo: so o cenario e a harmonia', () => {
   igual(visao(m.mundo, 'ana').enfeites.custoDoResto, 0);
 });
 
+
+// ---------------------------------------------------------------------------
+// O pao que vinha pedido demais e pago de menos (14/12/2026)
+// ---------------------------------------------------------------------------
+
+await teste('o pedido conta a cadeia inteira, nao so a ultima maquina', async () => {
+  // Pao = 5 min de forno + 2 farinha (3 min cada) + 4 trigo (1 min cada) = 15.
+  // Antes a conta parava nos 5 min do forno, e o cliente pedia 3x demais.
+  const m = Motor.criar(OPC);
+  m.executar({ tipo: 'ENTRAR', por: 'leo', nome: 'Leo', data: '2026-12-20' });
+  const p = m.mundo.jogadores['leo'];
+  p.xp = 99999;                                   // nivel alto libera tudo
+  m.mundo.herdades[p.herdade].construcoes.push('moinho', 'forno');
+
+  // 40 encomendas pra ver o padrao, nao uma sorte so.
+  let paes = 0, maiorPao = 0;
+  for (let i = 0; i < 40; i++) {
+    const e = gerarEncomenda(m.mundo, p, i);
+    const q = e.itens.pao ?? 0;
+    paes += q;
+    if (q > maiorPao) maiorPao = q;
+  }
+  ok(maiorPao <= 2, `nenhum pedido devia passar de 2 paes, veio um de ${maiorPao}`);
+
+  // E o mesmo relogio paga: quem espera a cadeia toda recebe por ela.
+  const sopao = { ...p, encomendas: [] };
+  let achouPao = null;
+  for (let i = 0; i < 200 && !achouPao; i++) {
+    const e = gerarEncomenda(m.mundo, p, i);
+    if (e.itens.pao && Object.keys(e.itens).length === 1) achouPao = e;
+  }
+  if (achouPao) {
+    const porPao = achouPao.moedas / achouPao.itens.pao;
+    ok(porPao >= 30, `um pao devia pagar bem mais que os 16 de feira, veio ${porPao}`);
+  }
+});
+
+await teste('vila velha nao tem a historia reescrita pela conta nova', async () => {
+  // A conta nova so vale desde CONFIG.encomendaCadeia. Mesma semente e mesmo
+  // indice, antes e depois da data, tem que dar encomendas DIFERENTES -- prova
+  // de que a data esta sendo olhada de verdade.
+  const velha = Motor.criar(OPC);
+  velha.executar({ tipo: 'ENTRAR', por: 'leo', nome: 'Leo', data: '2026-12-01' });
+  const pv = velha.mundo.jogadores['leo'];
+  pv.xp = 99999;
+  velha.mundo.herdades[pv.herdade].construcoes.push('moinho', 'forno');
+
+  const nova = Motor.criar(OPC);
+  nova.executar({ tipo: 'ENTRAR', por: 'leo', nome: 'Leo', data: '2026-12-20' });
+  const pn = nova.mundo.jogadores['leo'];
+  pn.xp = 99999;
+  nova.mundo.herdades[pn.herdade].construcoes.push('moinho', 'forno');
+
+  ok(velha.mundo.dataDoDia < CONFIG.encomendaCadeia, 'a vila velha tem que estar antes da data');
+  ok(nova.mundo.dataDoDia >= CONFIG.encomendaCadeia, 'a vila nova tem que estar depois da data');
+
+  // Procura um indice em que pao apareça nas duas e compara a quantidade.
+  let provou = false;
+  for (let i = 0; i < 200 && !provou; i++) {
+    const a = gerarEncomenda(velha.mundo, pv, i).itens.pao ?? 0;
+    const b = gerarEncomenda(nova.mundo, pn, i).itens.pao ?? 0;
+    if (a > 2 && b <= 2) provou = true;
+  }
+  ok(provou, 'devia existir pedido que era de 3+ paes antes da data e cai depois');
+});
+
+await teste('a fila da maquina so cresce depois da data, pro replay nao mudar', async () => {
+  ok(CONFIG.filaMaquina === 5, 'o teto velho tem que continuar 5 pro passado');
+  ok(CONFIG.filaMaquinaNova === 10, 'o teto novo e 10');
+
+  // Vila velha: para no 5. Vila nova: aceita o 6.
+  for (const [data, esperado] of [["2026-12-01", 5], ["2026-12-20", 10]]) {
+    const m = Motor.criar(OPC);
+    m.executar({ tipo: 'ENTRAR', por: 'leo', nome: 'Leo', data });
+    const p = m.mundo.jogadores['leo'];
+    p.xp = 99999;
+    m.mundo.herdades[p.herdade].construcoes.push('moinho');
+    p.colheita.trigo = 100;
+    let aceitos = 0;
+    for (let i = 0; i < 12; i++) {
+      const r = m.executar({ tipo: 'PRODUZIR', por: 'leo', produto: 'farinha', id: `f${data}${i}`, em: m.mundo.agora });
+      if (r.ok) aceitos++; else break;
+    }
+    igual(aceitos, esperado, `em ${data} a fila devia aceitar ${esperado}`);
+  }
+});
 console.log(`\n${passou} passaram, ${falhou} falharam\n`);
 process.exit(falhou ? 1 : 0);
